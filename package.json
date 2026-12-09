@@ -1,20 +1,161 @@
 {
   "name": "pofuduk",
+  "productName": "Pofuduk",
+  "desktopName": "pofuduk.desktop",
   "version": "0.1.0",
   "private": true,
   "description": "Pofuduk — masaüstünde yaşayan, sohbet edebilen ve iş yapabilen sevimli panda",
   "main": "src/main/main.js",
   "type": "commonjs",
+  "homepage": "https://github.com/ipeq32/pofuduk",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ipeq32/pofuduk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ipeq32/pofuduk/issues"
+  },
+  "author": {
+    "name": "Tunahan İPEK",
+    "email": "noreply@pofuduk.invalid",
+    "url": "https://github.com/ipeq32"
+  },
   "scripts": {
-    "start": "bin/pofuduk"
+    "start": "electron .",
+    "smoke": "electron . --smoke",
+    "dist": "electron-builder",
+    "dist:linux": "electron-builder --linux",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac"
   },
   "license": "PolyForm-Noncommercial-1.0.0",
   "devDependencies": {
-    "electron": "^45.6.2"
+    "electron": "^45.6.2",
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
     "@fontsource-variable/nunito": "^5.3.1",
     "three": "^0.187.0"
+  },
+  "build": {
+    "appId": "io.pofuduk.app",
+    "productName": "Pofuduk",
+    "artifactName": "Pofuduk-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "package.json",
+      "src/**/*",
+      "assets/icons/*.png",
+      "assets/model/panda.glb",
+      "!**/.omc{,/**}",
+      "!node_modules/three/src{,/**}",
+      "!node_modules/three/build/three.{webgpu,webgpu.nodes,tsl}.js",
+      "!node_modules/@anthropic-ai/sdk/src{,/**}",
+      "!node_modules/**/*.{d.ts,d.mts,d.cts,map,md}",
+      "!node_modules/@anthropic-ai/sdk/**/*.mjs",
+      {
+        "from": "node_modules/three/examples/jsm",
+        "to": "vendor/three-jsm",
+        "filter": [
+          "loaders/GLTFLoader.js",
+          "utils/BufferGeometryUtils.js",
+          "utils/SkeletonUtils.js"
+        ]
+      }
+    ],
+    "asar": true,
+    "linux": {
+      "executableName": "pofuduk",
+      "target": [
+        "AppImage",
+        "deb",
+        "rpm"
+      ],
+      "category": "Utility",
+      "icon": "assets/icons/icon-512.png",
+      "synopsis": "Masaüstünde yaşayan sevimli panda asistan",
+      "maintainer": "Pofuduk <noreply@pofuduk.invalid>",
+      "executableArgs": [
+        "--ozone-platform=x11"
+      ],
+      "desktop": {
+        "entry": {
+          "StartupWMClass": "pofuduk",
+          "Keywords": "panda;pet;assistant;asistan;"
+        }
+      }
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0"
+      ]
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "assets/icons/icon-512.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Pofuduk",
+      "installerLanguages": [
+        "tr_TR",
+        "en_US"
+      ],
+      "language": "1055",
+      "buildUniversalInstaller": false
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.utilities",
+      "icon": "assets/icons/icon-512.png",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Pofuduk ile konuşarak yazabilmen için mikrofon gerekiyor."
+      }
+    },
+    "dmg": {
+      "title": "Pofuduk ${version}"
+    },
+    "publish": null
   }
 }

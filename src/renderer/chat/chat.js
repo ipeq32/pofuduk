@@ -1,4 +1,5 @@
 import { renderMarkdown, esc } from '../shared/markdown.js';
+import { dropdown, initTooltips } from '../shared/controls.js';
 
 const api = window.pofuduk;
 const $ = (s) => document.querySelector(s);
@@ -253,6 +254,8 @@ async function speakLast() {
 
 // ---------------------------------------------------------------------------------------------
 // model picker
+// Codex with no model set uses its newest fast, cheap model
+const modelLabel = (p, none) => p.model || (p.type === 'codex' ? 'en hızlı ve ucuz model' : none);
 async function openModelPop() {
   const pop = $('#modelPop');
   if (!pop.hidden) { pop.hidden = true; return; }
@@ -260,18 +263,17 @@ async function openModelPop() {
   for (const p of S.model.providers) {
     const row = el('div', `prov${p.id === S.model.active ? ' active' : ''}`);
     const needsKey = p.type === 'anthropic' || /api\.openai\.com/.test(p.baseUrl);
-    row.innerHTML = `<div class="grow"><div class="pn">${esc(p.name)}</div><div class="pm">${esc(p.model || 'model seçilmedi')}${needsKey && !p.hasKey ? ' · anahtar yok' : ''}</div></div>${p.id === S.model.active ? '✓' : ''}`;
+    row.innerHTML = `<div class="grow"><div class="pn">${esc(p.name)}</div><div class="pm">${esc(modelLabel(p, 'model seçilmedi'))}${needsKey && !p.hasKey ? ' · anahtar yok' : ''}</div></div>${p.id === S.model.active ? '✓' : ''}`;
     row.addEventListener('click', async (e) => {
-      if (e.target.tagName === 'SELECT' || e.target.tagName === 'OPTION') return;
-      const sel = row.querySelector('select');
-      if (sel) return;
-      const s = el('select'); s.innerHTML = `<option>${esc(p.model || '…')}</option>`; row.querySelector('.grow').append(s);
+      if (e.target.closest('[data-control]') || row.querySelector('.pf-select')) return;
+      const dd = dropdown({ value: p.model || '', options: p.model ? [[p.model, p.model]] : [], placeholder: 'modeller yükleniyor…', className: 'model-dd',
+        onChange: async (v) => { if (v) { await api.invoke('chat:set-active', p.id, v); pop.hidden = true; } } });
+      const note = el('div', 'pm'); row.querySelector('.grow').append(dd, note);
       const r = await api.invoke('settings:models', p.id);
       const models = r?.models || [];
-      if (r?.error || !models.length) { s.innerHTML = `<option value="">${esc(r?.error || 'model listesi alınamadı')}</option>`; if (p.model) s.innerHTML += `<option selected>${esc(p.model)}</option>`; }
-      else s.innerHTML = models.map(m => `<option ${m === p.model ? 'selected' : ''}>${esc(m)}</option>`).join('');
-      s.addEventListener('change', async () => { if (s.value) { await api.invoke('chat:set-active', p.id, s.value); pop.hidden = true; } });
-      if (!p.model && models[0]) { /* let the user choose */ } else if (p.model) { await api.invoke('chat:set-active', p.id, p.model); }
+      if (r?.error || !models.length) { dd.setOptions(p.model ? [[p.model, p.model]] : [], p.model || ''); note.textContent = r?.error || 'model listesi alınamadı'; }
+      else dd.setOptions(models.map(m => [m, m]), p.model || '');
+      if (p.model || p.type === 'codex') await api.invoke('chat:set-active', p.id, p.model || '');
     });
     pop.append(row);
   }
@@ -280,7 +282,8 @@ async function openModelPop() {
   foot.querySelector('a').addEventListener('click', () => { pop.hidden = true; api.invoke('open:settings', 'model'); });
   pop.hidden = false;
 }
-document.addEventListener('click', (e) => { if (!e.target.closest('#modelPop') && !e.target.closest('#modelChip')) $('#modelPop').hidden = true; });
+document.addEventListener('click', (e) => { if (!e.target.closest('#modelPop, #modelChip, #pf-layer')) $('#modelPop').hidden = true; });
+initTooltips();
 
 function applySettings(s) {
   S = s;
@@ -288,7 +291,7 @@ function applySettings(s) {
   document.title = `${s.general.name} — Sohbet`;
   $('#input').placeholder = `${s.general.nickname || s.general.name}'ya bir şey söyle…`;
   const p = s.model.providers.find(x => x.id === s.model.active) || s.model.providers[0];
-  $('#modelName').textContent = `${p.name.replace(/\s*\(.*\)$/, '')} · ${p.model || '?'}`;
+  $('#modelName').textContent = `${p.name.replace(/\s*\(.*\)$/, '')} · ${p.model || (p.type === 'codex' ? 'hızlı model' : '?')}`;
   $('#pinBtn').classList.toggle('on', !!s.pet.chatPinned);
 }
 

@@ -1,0 +1,85 @@
+# Builds the installers on each operating system, starts every package once with --smoke
+# (the panda must load its 3D model and draw), and on a "v*" tag puts them in a draft release.
+name: Paketler
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            args: --linux --x64
+          - os: windows-latest
+            args: --win
+          - os: macos-latest
+            args: --mac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Linux packaging tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends rpm xvfb
+
+      - name: Build installers
+        run: npx electron-builder ${{ matrix.args }} --publish never
+
+      # Build machines have no GPU: --smoke switches to software rendering by itself.
+      - name: Smoke test (Linux)
+        if: runner.os == 'Linux'
+        # the unpacked folder has no setuid sandbox helper; the .deb sets that up when installed
+        run: xvfb-run -a dist/linux-unpacked/pofuduk --no-sandbox --smoke
+
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\win-unpacked\Pofuduk.exe" -ArgumentList "--smoke" -Wait -PassThru -RedirectStandardOutput smoke.txt
+          Get-Content smoke.txt
+          exit $p.ExitCode
+
+      - name: Smoke test (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          APP="dist/mac-arm64/Pofuduk.app"; [ -d "$APP" ] || APP="dist/mac/Pofuduk.app"
+          "$APP/Contents/MacOS/Pofuduk" --smoke
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pofuduk-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
+            dist/*.exe
+            dist/*.dmg
+            dist/*.zip
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      # a draft: nothing is public until it is published by hand on GitHub
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: out/*

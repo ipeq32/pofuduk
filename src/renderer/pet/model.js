@@ -113,12 +113,33 @@ export class SignTexture {
     c.font = `900 ${size}px Nunito, sans-serif`;
     while (c.measureText(main).width > W - 50 && size > 40) { size -= 6; c.font = `900 ${size}px Nunito, sans-serif`; }
     c.fillStyle = color;
-    c.fillText(main, W / 2, sub ? H * 0.36 : H / 2 + 4);
+    c.fillText(main, W / 2, sub ? H * 0.32 : H / 2 + 4);
     if (sub) {
-      let s = sub.length > 24 ? sub.slice(0, 23) + '…' : sub;
-      let fs = 62; c.font = `800 ${fs}px Nunito, sans-serif`;
-      while (c.measureText(s).width > W - 40 && fs > 30) { fs -= 2; c.font = `800 ${fs}px Nunito, sans-serif`; }
-      c.fillStyle = '#6b5a48'; c.fillText(s, W / 2, H * 0.76);
+      // one line if it fits, else two shrinking lines; only past that an ellipsis.
+      // The paws cover the lower corners of the board, so the text stays inside the middle.
+      const maxW = W - 150;
+      const wrap = (fs) => {
+        c.font = `800 ${fs}px Nunito, sans-serif`;
+        if (c.measureText(sub).width <= maxW) return [sub];
+        const words = sub.split(/\s+/); const lines = ['']; 
+        for (const w of words) {
+          const tryLine = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + w : w;
+          if (c.measureText(tryLine).width <= maxW || !lines[lines.length - 1]) lines[lines.length - 1] = tryLine;
+          else lines.push(w);
+        }
+        return lines;
+      };
+      let fs = 60, lines = wrap(fs);
+      while ((lines.length > 2 || lines.some(l => c.measureText(l).width > maxW)) && fs > 44) { fs -= 2; lines = wrap(fs); }
+      if (lines.length > 2) { lines = lines.slice(0, 2); }
+      lines = lines.map((l, i) => {
+        if (c.measureText(l).width <= maxW && !(i === 1 && wrap(fs).length > 2)) return l;
+        while (l.length > 1 && c.measureText(l + '…').width > maxW) l = l.slice(0, -1);
+        return l.trimEnd() + '…';
+      });
+      c.fillStyle = '#6b5a48';
+      if (lines.length === 1) c.fillText(lines[0], W / 2, H * 0.74);
+      else { c.fillText(lines[0], W / 2, H * 0.66); c.fillText(lines[1], W / 2, H * 0.66 + fs * 1.08); }
     }
     this.tex.needsUpdate = true;
   }

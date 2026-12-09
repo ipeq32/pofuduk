@@ -2,7 +2,7 @@
 const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
 export class Sounds {
-  constructor() { this.ctx = null; this.s = null; this.customBuf = null; this.customKey = ''; }
+  constructor() { this.ctx = null; this.s = null; this.customBuf = null; this.customKey = ''; this.idleTimer = null; this.quietAt = 0; }
 
   setSettings(settings) { this.s = settings; }
 
@@ -14,7 +14,16 @@ export class Sounds {
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
     this.master.gain.value = this.s?.sounds?.volume ?? 0.6;
+    this.keepAwake(4);
     return this.ctx;
+  }
+
+  /** A running AudioContext keeps an audio thread busy even in silence: suspend it once the
+   *  last sound is over (sec: how long the sound being started may last). */
+  keepAwake(sec) {
+    this.quietAt = Math.max(this.quietAt, performance.now() + sec * 1000);
+    clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => { if (this.ctx?.state === 'running') this.ctx.suspend().catch(() => {}); }, this.quietAt - performance.now() + 500);
   }
 
   quietNow() {
@@ -77,6 +86,7 @@ export class Sounds {
   playBuffer(buf, rate = 1) {
     const src = this.ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate;
     src.connect(this.master); src.start();
+    this.keepAwake(buf.duration / rate + 0.5);
   }
 
   /** name -> one of the synthesized sounds. event gates it against the per-event toggles. */

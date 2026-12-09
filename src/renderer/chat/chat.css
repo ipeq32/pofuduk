@@ -82,7 +82,8 @@ main { flex: 1; overflow-y: auto; padding: 14px 14px 6px; scroll-behavior: smoot
 .task .ts { color: var(--muted); font-size: 11.5px; }
 
 .empty { text-align: center; padding: 30px 10px 10px; color: var(--ink-2); }
-.empty .hello { font-size: 54px; animation: wob 2.4s ease-in-out infinite; display: inline-block; }
+.empty .hello { animation: wob 2.4s ease-in-out infinite; display: inline-block; }
+.empty .hello img { width: 76px; height: 76px; display: block; }
 @keyframes wob { 50% { transform: rotate(-8deg) translateY(-3px); } }
 .empty h2 { margin: 6px 0 4px; font-size: 18px; color: var(--ink); }
 .empty p { font-size: 13px; margin: 0 auto 14px; max-width: 320px; line-height: 1.5; }
@@ -108,3 +109,4 @@ textarea { flex: 1; border: none; outline: none; background: transparent; resize
 .rec { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 800; color: var(--danger); padding: 0 4px 6px; }
 .rec-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--danger); animation: pulse 1s infinite; }
 .rec-time { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
+.model-pop .model-dd { width: 100%; margin-top: 6px; }

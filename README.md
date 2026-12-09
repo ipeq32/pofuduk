@@ -2,24 +2,75 @@
 
 Masaüstünde yaşayan, sohbet edebilen ve bilgisayarda iş yapabilen sevimli bir panda. Kısa adı **Pofi**.
 
-## Başlatma
+## Kurulum
+
+Pofuduk Linux, Windows ve macOS için paketlenir. Kurulum dosyalarını `.github/workflows/paketler.yml` iş akışı (GitHub Actions) her sistemin kendi makinesinde derler. Ardından her paketi bir kez `--smoke` ile açar ve şunları denetler: pandanın modeli yüklenip çiziliyor mu, ayarlar ve sohbet açılıyor mu, komut çalışıyor mu, sistem bilgisi okunuyor mu, eksik dosya var mı.
+
+> **Durum.** Linux AppImage derlendi ve bu denetimden geçti. Windows, macOS, deb ve rpm paketlerinin ayarları hazır, ama henüz derlenip denenmedi. Bunlar, depo GitHub'a gönderilip iş akışı ilk kez çalıştığında sınanacak. O zamana kadar indirilecek hazır dosya yok; aşağıdaki adlar iş akışının üreteceği dosyalar.
+
+| Sistem | Dosya | Kurulum |
+|---|---|---|
+| **Windows 10/11** (x64, ARM) | `Pofuduk-<sürüm>-win-x64.exe` ya da `-win-arm64.exe` | Çift tıkla, sihirbazı izle. Başlat menüsüne ve masaüstüne kısayol ekler; yönetici yetkisi istemez. |
+| **macOS** (Apple Silicon, Intel) | `Pofuduk-<sürüm>-mac-arm64.dmg` ya da `-mac-x64.dmg` | Aç, Pofuduk'u **Uygulamalar** klasörüne sürükle. |
+| **Ubuntu / Debian** | `Pofuduk-<sürüm>-linux-amd64.deb` | `sudo apt install ./Pofuduk-*.deb` |
+| **Fedora / openSUSE** | `Pofuduk-<sürüm>-linux-x86_64.rpm` | `sudo dnf install ./Pofuduk-*.rpm` |
+| **Diğer Linux** (Arch, CachyOS…) | `Pofuduk-<sürüm>-linux-x86_64.AppImage` | `chmod +x Pofuduk-*.AppImage`, sonra çalıştır. Kurulum gerekmez. |
+
+**İlk açılışta güvenlik uyarısı.** Paketler bir geliştirici sertifikasıyla imzalı değil, bu yüzden sistem bir kez uyarır:
+
+- **Windows:** "Windows bilgisayarınızı korudu" çıkarsa **Ek bilgi → Yine de çalıştır**.
+- **macOS:** Pofuduk'a sağ tıklayıp **Aç** de, çıkan pencerede yine **Aç**. "Hasarlı" derse Terminal'de bir kez `xattr -dr com.apple.quarantine /Applications/Pofuduk.app` çalıştır.
+- **Ubuntu 24.04 ve sonrası:** AppImage, Electron'un korumalı alanı (sandbox) yüzünden açılmayabilir. `.deb` paketini kullan; kurulum betiği gereken AppArmor profilini kendisi ekler.
+
+İlk açılışta panda ekranın sağ altına, görev çubuğunun (macOS'ta Dock'un) üstüne oturur. Tepside (macOS'ta menü çubuğunda) simgesi çıkar. **Ayarlar → Genel** bölümünden oturum açılınca kendiliğinden başlatılabilir; varsayılan olarak kapalıdır.
+
+### Komut satırı
 
 ```bash
-~/Projeler/pofuduk/bin/pofuduk          # ya da: npm start
+pofuduk --chat                          # sohbeti aç
+pofuduk --settings                      # ayarları aç
+pofuduk --toggle                        # pandayı gizle/göster
+pofuduk --task "İndirilenler'i düzenle" # arka planda görev ver
 ```
 
-- İlk açılışta panda ekranın sağ altına oturur. Tepside (sistem çekmecesi) de simgesi çıkar.
-- **Ayarlar → Genel** bölümünden uygulama menüsüne eklenebilir ve oturum açılınca kendiliğinden başlatılabilir. İkisi de varsayılan olarak kapalıdır.
-- Komut satırından da kullanılabilir:
+Pofuduk zaten açıksa bu komutlar çalışan pandaya iletilir. Windows'ta kurulum klasöründeki `Pofuduk.exe --chat`, macOS'ta `open -a Pofuduk --args --chat` biçiminde çağrılır.
 
-  ```bash
-  bin/pofuduk --chat                       # sohbeti aç
-  bin/pofuduk --settings                   # ayarları aç
-  bin/pofuduk --toggle                     # pandayı gizle/göster
-  bin/pofuduk --task "İndirilenler'i düzenle"   # arka planda görev ver
-  ```
+### Sistemler arası farklar
 
-  Pofuduk zaten açıksa bu komutlar çalışan pandaya iletilir.
+| | Linux | Windows | macOS |
+|---|---|---|---|
+| Panda, sohbet, görevler, sesler | ✓ | ✓ | ✓ |
+| Claude Code / Codex iş bitti haberi | ✓ | ✓ | ✓ |
+| İşlemci, bellek, disk, uzun süre açık kalma uyarıları | ✓ | ✓ | ✓ |
+| Bekleyen güncelleme | ✓ (çekirdek, NVIDIA: yeniden başlatma) | ✓ (Windows Update: yeniden başlatma) | ✓ (macOS'un bulduğu güncellemeler) |
+| İşlemci ısınması | ✓ (°C, hwmon) | ✓ (°C, ACPI ısı bölgeleri; her anakart bildirmez) | ✓ (ısı yüzünden yavaşlama; °C root ister) |
+| Yapay zeka limitleri | ✓ (ai-usage servisi, yoksa önbelleği ya da Codex kayıtları) | ✓ (ai-usage önbelleği ya da Codex kayıtları) | ✓ (ai-usage önbelleği ya da Codex kayıtları) |
+| whisper sunucusunu kendiliğinden bulma | ✓ (`/proc`) | ✓ (süreç komut satırı) | ✓ (`ps`) |
+| Uygulama menüsü kısayolu | ✓ (.desktop) | ✓ (Başlat menüsü; kurulumda zaten eklenir) | Uygulamalar klasörü (.dmg ile) |
+| Görevlerdeki komutlar | bash | PowerShell | zsh |
+
+Windows ve macOS sütunları kodun o sistemde ne yaptığını gösterir; ikisi de henüz gerçek bir Windows ya da Mac'te denenmedi. Bu sistemlerde pandanın boş alanlarından tıklama alttaki pencereye geçer. Linux'ta bu iş pencere şekliyle, Windows ve macOS'ta fare pandanın üstüne gelince tıklamayı açıp kapatarak yapılır.
+
+### Kaynak koddan
+
+```bash
+npm install
+npm start                 # Linux'ta bin/pofuduk da olur
+```
+
+Linux'ta Wayland oturumunda Pofuduk kendini bir kez XWayland ile yeniden başlatır (pandayı ekranda serbestçe konumlandırabilmek için). Dahili GPU seçiliyse Mesa ayarlarını da kendisi verir.
+
+### Paketleri derlemek
+
+```bash
+npm run dist:linux        # AppImage, deb, rpm  (deb/rpm için fpm'in ihtiyaçları: libcrypt.so.1, rpmbuild)
+npm run dist:win          # Windows'ta; Linux'ta Wine gerekir
+npm run dist:mac          # yalnızca macOS'ta
+```
+
+Çıktılar `dist/` klasörüne yazılır. Türkçe dil ayarlı bir Linux'ta Windows paketi derlenecekse komutun başına `LC_ALL=C.UTF-8` ekle: NSIS, Türkçedeki noktalı/noktasız "i" yüzünden kendi komutlarını tanıyamıyor.
+
+Sürüm çıkarmak için depoyu GitHub'a gönderip `v0.1.0` gibi bir etiket itmek yeter. İş akışı üç sistemde derler, sınar ve dosyaları **taslak** bir sürüme koyar. Sen yayınlayana kadar kimse göremez. Yayınlamadan önce `package.json` içindeki `homepage`, `author` ve `build.linux.maintainer` alanlarını kendi bilgilerinle değiştir; şu an yer tutucu değerler var.
 
 ## Neler yapabilir?
 
@@ -29,10 +80,11 @@ Masaüstünde yaşayan, sohbet edebilen ve bilgisayarda iş yapabilen sevimli bi
 | **Salla** | Sürüklerken hızlı hızlı sallarsan başı döner: gözleri spiral olur, başının üstünde yıldızlar döner. |
 | **Sev** | Fareyi başında gezdirince kalpler çıkar. |
 | **Tıkla** | Tıklayınca kıkırdar, kulaklarını oynatır ya da el sallar. Çok tıklarsan "Çok gıdıklandım!" der. Çift tık sohbeti, sağ tık menüyü açar. Tabelayı tutarken tıklarsan tabelayı indirir. |
-| **Kendi hayatı** | Canı sıkılınca ekranın altında dolaşır, esner, gerinir, bambu yer, dans eder. Uzun süre ilgilenilmezse ya da gece olunca başına uyku şapkasını takıp uyur. |
+| **Kendi hayatı** | Canı sıkılınca ekranın altında dolaşır, esner, gerinir, bambu yer (ısırır, çiğner, kırıntılar saçılır), dans eder. Alttaki panelin ya da bir pencerenin üstündeyse ara sıra kenarına oturup ayaklarını sallar. Arada bir yakındaki bir pencerenin üstüne kendisi zıplar, bir süre sonra iner; onu bir pencerenin üst kenarına bırakırsan orada oturur. Pencere taşınınca onunla gider, kapanınca ya da önü kapanınca aşağı atlar. Sağ tık menüsündeki "Bir kenara otur" ile de oturtabilirsin. (Pencerelerin yeri KDE Plasma'da KWin'den, Windows'ta ve macOS'ta sistemin pencere listesinden okunur; yalnızca konum ve boyut, başlık ya da içerik değil. GNOME gibi bunu söylemeyen masaüstlerinde yalnızca panelin kenarına oturur.) Uzun süre ilgilenilmezse ya da gece olunca başına uyku şapkasını takıp uyur. |
 | **Sohbet** | Yazarak ya da mikrofonla konuşabilirsin. Kısayolu `Ctrl+Alt+P`; aşağıdaki nota bak. Cevapları sesli de okuyabilir. |
 | **Görevler** | Komut çalıştırır, dosya okur, yazar ve arar, klasör listeler. Web sayfası okur, pano kullanır, hatırlatıcı kurar, sistem durumunu söyler. |
-| **Görev bitince** | Sen başka işle uğraşırken görevi bitirirse "Bitti!" tabelasıyla zıplar, konfeti atar ve ses çıkarır. İstersen ekranın üstünden ipli bir afiş sarkıtır ya da KDE bildirimi gönderir. Bunların hepsi ayarlanabilir. |
+| **Görev bitince** | Sen başka işle uğraşırken görevi bitirirse "Bitti!" tabelasıyla zıplar, konfeti atar ve ses çıkarır. İstersen ekranın üstünden ipli bir afiş sarkıtır ya da sistem bildirimi gönderir. Bunların hepsi ayarlanabilir. |
+| **Takip** | Yapay zeka limitlerini (ai-usage), Claude Code ve Codex'in iş bitişlerini ve sistem sağlığını izler, gerektiğinde tepki verir. Ara sıra kendiliğinden laf atar. Ayrıntılar aşağıda. |
 
 > **Kısayol notu (Wayland).** Pofuduk, pandayı ekranda serbestçe konumlandırabilmek için XWayland üzerinde çalışır. KDE varsayılan olarak XWayland uygulamalarına tuş birleşimlerini iletmez. Bu yüzden `Ctrl+Alt+P`, odak Wayland'a özgü bir pencerede iken çalışmayabilir. Her zaman çalışan yol bir KDE kısayolu tanımlamaktır:
 >
@@ -45,7 +97,15 @@ Masaüstünde yaşayan, sohbet edebilen ve bilgisayarda iş yapabilen sevimli bi
 
 Birden fazla sağlayıcı ekleyebilirsin. Hangisinin kullanılacağını sohbet penceresinin altındaki model çipinden seçersin.
 
-- **Ollama.** Varsayılandır ve `qwen2.5-coder:14b` modelini kullanır. Bilgisayardan dışarı veri çıkmaz.
+- **Abonelikler: Claude (Claude Code), ChatGPT (Codex), Gemini (Gemini CLI).** Bilgisayarda kurulu aracın kendi girişini kullanır, API anahtarı gerekmez. Pofuduk ilk açılışta bunlardan birini bulursa (bu sırayla) onu seçer; bulamazsa Ollama'yla başlar.
+  - Her biri en ucuz ve en hızlı modeliyle başlar: Claude `haiku`, Gemini `flash-lite`, Codex'te model boşsa listesindeki en yeni hızlı ve ucuz model (luna, mini, nano, lite). Kartta ya da sohbetin model çipinde değiştirilebilir.
+  - Her adımda programı bir kez, başsız çalıştırır (`claude -p`, `codex exec`, `gemini -p`). Programın kendi araçları, MCP sunucuları, hook'ları, eklentileri ve skill'leri kapalıdır; işleri yalnızca Pofuduk'un onaylı araçlarıyla yapar. Program kendi aracını açmaya ya da kullanmaya kalkarsa adım durdurulur.
+  - Gemini CLI'da araçlar, her aracı reddeden bir `--admin-policy` kuralıyla kapatılır; ayarlar Pofuduk'un kendi çalışma klasöründe durur. Yöneticinin sistem ayarlarına dokunulmaz.
+  - Hiçbir aracın oturum bilgisi okunmaz. Giriş yoksa terminalde `claude`, `codex login` ya da `gemini` çalıştır. Ortamda `ANTHROPIC_API_KEY` varsa Claude Code aboneliği değil anahtarı kullanacağından, bu değişken Claude Code'a verilmez.
+  - Masaüstünden açılan uygulama terminalin PATH'ini görmez. Programlar fnm, nvm, volta, asdf, mise ve npm'in olağan klasörlerinde de aranır; bulunamazsa kartta yolu elle verilebilir.
+  - Codex her adımda büyük bir istem gönderir: Claude'dan yavaş cevap verir (adım başına 7-10 sn) ve limiti daha hızlı tüketir.
+  - Claude Code ve Codex Linux'ta uçtan uca denendi. Gemini CLI girişe kadar ve taklit çıktılarla denendi; gerçek bir Gemini oturumuyla henüz denenmedi. Windows ve macOS'ta henüz denenmedi.
+- **Ollama.** Bilgisayardan dışarı veri çıkmaz; varsayılan model `qwen2.5-coder:14b`.
   - Pofuduk, Ollama'nın kendi API'sini kullanır. Böylece bağlam penceresi ayarlanabilir; varsayılanı 16K'dır.
   - Ollama'nın kendi varsayılanı 4K'dır ve uzun klasör listelerini kesip yanlış cevaplara yol açar.
   - Araç kullanabilen bir model gerekir: qwen2.5-coder, qwen3, llama3.1 vb.
@@ -86,12 +146,45 @@ API anahtarları sistemin anahtar zincirinde (KWallet) şifreli saklanır. Anaht
   - Piper: yerel, gerçek ses.
   - OpenAI uyumlu bir TTS sunucusu.
 
+## Takip (Ayarlar → Takip)
+
+Her bölüm ayrı ayrı açılıp kapatılabilir. Önemsiz tepkiler saatte en fazla 6 kezle sınırlıdır (ayarlanabilir). İki tepki arasında en az 40 saniye geçer. Sessiz saatlerde yalnızca önemli uyarılar gelir, onlar da sessizce. Uyurken küçük şeyler için uyanmaz.
+
+- **Yapay zeka kullanımı.** Dakikada bir, ilk cevap veren kaynaktan okur, hiçbir aracın oturum bilgisine dokunmaz:
+  1. Linux'ta `ai-usage` uygulamasının oturum veriyolu (D-Bus) servisi. Yalnızca `Core` okuması yapar, hiçbir şeyi değiştirmez ve servis kapalıysa onu başlatmaz.
+  2. Her sistemde `ai-usage` uygulamasının son ölçümü: veri klasöründeki `limits-cache.json` (Windows'ta `%LOCALAPPDATA%\ai-usage`, macOS'ta `~/Library/Application Support/ai-usage`). ai-usage'ın tepsi uygulaması Windows ve macOS'ta da çalışır.
+  3. ai-usage yoksa Codex'in kendi oturum kayıtları: Codex her cevapta 5 saatlik ve haftalık limit yüzdesini oraya yazar. Claude Code böyle bir değer saklamadığı için Claude limitleri ai-usage ister.
+
+  Şu anlarda tepki verir:
+  - Bir limit %80'e, %95'e geldiğinde ya da dolduğunda. Eşikler ayarlanabilir.
+  - Bu hızla limit, sıfırlanmadan önce dolacaksa.
+  - Epey kullanılmış bir limit sıfırlandığında (müjde).
+  - Bir hesabın verisi eskidiğinde.
+
+  İlk açılışta mevcut durumu sessizce öğrenir, yani eski uyarıları tekrarlamaz. Sistem bildirimlerini ai-usage zaten gönderdiği için Pofuduk yalnızca kendisi tepki verir. Bir işin bitişini haber verirken limit ısınmışsa onu da ekler.
+- **Yapay zeka işini bitirince.** Claude Code (`~/.claude/projects`) ve Codex (`~/.codex/sessions`) kayıt dosyalarının yalnızca sonuna eklenenleri okur; bu araçların ayarlarına dokunmaz. Bir iş turu bittiğinde haber verir: "Claude bitti!" tabelası (altında oturum başlığı ya da proje), balonda ne kadar sürdüğü ve son cevabın ilk cümlesi. Varsayılan olarak 1 dakikadan kısa süren işler için haber vermez. Panda gizliyken sistem bildirimi gönderir.
+- **Sistem sağlığı.** Linux'ta dakikada bir `/proc` ve `/sys` okur, ek program çalıştırmaz. Windows ve macOS'ta genel değerleri işletim sisteminden alır; uygulama listesini (PowerShell / `ps`) yalnızca işlemci ya da bellek sıkışınca çıkarır. Şu durumlarda uyarır:
+  - İşlemci birkaç dakika %85'in üstünde kalırsa ya da bir uygulama uzun süre birkaç çekirdeği meşgul ederse. Süreçler uygulama adına göre toplanır.
+  - Boş bellek %10'un altına inerse ya da (Linux) takas alanı şişerse.
+  - Disk dolmaya yaklaşırsa.
+  - İşlemci 90°C'yi geçerse. Linux'ta `/sys/class/hwmon`, Windows'ta ACPI ısı bölgeleri (PowerShell; yalnızca işlemci meşgulken ya da 10 dakikada bir sorulur). macOS root olmadan sıcaklık vermez; orada macOS işlemciyi ısı yüzünden yavaşlattığında (`pmset -g therm`) uyarır.
+  - Bir güncelleme bekliyorsa: Linux'ta çekirdek ya da NVIDIA sürücüsü güncellenip yenisi henüz yüklenmediyse, Windows'ta Windows Update yeniden başlatma istiyorsa, macOS'ta sistemin arka planda bulduğu güncellemeler varsa (ağa çıkmadan, `com.apple.SoftwareUpdate` listesinden).
+  - Bilgisayar uzun süre kapanmadıysa (varsayılan 7 gün).
+
+  Her uyarının bir bekleme süresi vardır.
+- **Ara sıra laflama.** Seçtiğin sıklıkla kısa bir şey söyler: kullanım durumu, sistemden bir bilgi ya da tatlı bir hatırlatma (su iç, göz molası…). Bu cümleler şablondan gelir, model çağrılmaz.
+- **Sohbette.** "Limitlerim ne durumda?" ya da "Bilgisayarı ne yavaşlatıyor?" diye sorabilirsin. Bu sorular için `ai_usage` ve `top_processes` adlı iki salt okunur araç vardır.
+
 ## Performans
 
 Pofuduk, 3D sahneyi ekran kartını yormadan çizer:
 
-- **Çizim.** Yalnızca 270×380 piksellik bir pencerede çalışır. Varsayılan olarak tümleşik GPU (AMD) kullanılır; NVIDIA kartı oyunlara ve Ollama'ya kalır.
-- **Kare hızı duruma göre iner.** Hareket varken 30 fps, boşta 15 fps, uyurken 8 fps.
+- **Çizim.** Yalnızca 310×380 piksellik bir alanda çalışır. Varsayılan olarak tümleşik GPU (AMD) kullanılır; NVIDIA kartı oyunlara ve Ollama'ya kalır.
+- **Kare hızı duruma göre iner.** Hareket varken 30 fps, kenarda ayak sallarken ~25 fps, boşta 15 fps, uyurken 8 fps. Boştayken yalnızca nefes alıyorsa 8 fps'e iner ve bir sonraki göz kırpmayı ya da bakışı tam zamanında çizer (ortalama ~10 fps). Tabelayı tutarken ilk 4 saniyeden sonra boşta hızına iner.
+- **Ses kartı uyur.** Son ses bittikten kısa süre sonra ses bağlamı askıya alınır.
+- **Pencerelerin yeri yalnızca gerektiğinde sorulur.** Panda bir yere konacağı ya da zıplayacağı zaman ve bir pencerenin üstünde otururken 1,5 saniyede bir. Yerdeyken hiç sorulmaz. KDE'de bunun maliyeti otururken ~%0,6 tek çekirdektir.
+- **Tıklamalar alttaki pencereye geçer.** Pandanın çizmediği her yere tıklayabilirsin: tıklamayı yalnızca pandanın, tabelanın ve konuşma balonunun kendisi yakalar. Linux'ta bunun için çizilen karenin pikselleri saniyede birkaç kez okunur ve X11'in giriş şekli (input shape) ona göre ayarlanır; çizimi sınırlayan pencere şekli ise hiçbir hareket kesilmesin diye geniş bir kutu olarak kalır. Windows ve macOS'ta sayfa, imlecin pandanın üstünde olup olmadığına bakarak tıklamayı alır ya da geçirir.
+- **Takip hafiftir.** ai-usage, değişiklik yoksa boş cevap döner. Kayıt dosyaları dosya sistemi olaylarıyla izlenir ve yalnızca yeni eklenen satırlar okunur. Sistem ölçümü dakikada bir yapılır ve ~10 ms sürer.
 - **Gizlenince durur.** Panda gizlenince çizim tamamen durur. Gizlemek için tepsi menüsünü, sağ tıktaki "Bir süre gizle" seçeneğini ya da `--toggle` kullanabilirsin.
 - **Dokunulmazsa uyur.** 10 dakika dokunulmazsa uyur ve kare hızı en alta iner.
 
@@ -99,10 +192,14 @@ Pofuduk, 3D sahneyi ekran kartını yormadan çizer:
 
 | Durum | CPU (tek çekirdek) | Bütün CPU'ya oranla |
 |---|---|---|
-| Hareket ederken (tabela, yürüme, dans) | ~%6.5 | ~%0.2 |
-| Boşta | ~%3.6 | ~%0.1 |
-| Uyurken | ~%2.4 | ~%0.1 |
-| Gizliyken | ~%0.3 | ~%0.01 |
+| Hareket ederken (yürüme, dans, tabelanın ilk 4 saniyesi) | ~%6.5 (önceki ölçüm) | ~%0.2 |
+| Kenarda ayak sallarken | ~%4.5 | ~%0.14 |
+| Tabelayı tutarken (ilk 4 saniyeden sonra) | ~%3.5 | ~%0.1 |
+| Boşta | ~%2.3 | ~%0.07 |
+| Uyurken | ~%2.5 | ~%0.08 |
+| Gizliyken | ~%0.3 (önceki ölçüm) | ~%0.01 |
+
+Boştayken çoğu zaman yalnızca nefes aldığı için kare hızı uykudakine yakındır; bu yüzden ikisi aşağı yukarı aynı tutar.
 
 Bellek bütün süreçlerin toplamında yaklaşık 380 MB'tır (PSS).
 
@@ -114,7 +211,7 @@ Bellek bütün süreçlerin toplamında yaklaşık 380 MB'tır (PSS).
 bin/pofuduk                 başlatıcı (XWayland + tümleşik GPU ortamı)
 src/main/                   ana süreç: pencereler, ayarlar, IPC, ses, tepsi
 src/main/agent/             görev ajanı, araçlar, izin politikası, işlem kaydı
-src/main/llm/               model bağdaştırıcıları: anthropic, ollama, openai uyumlu
+src/main/llm/               model bağdaştırıcıları: anthropic, ollama, openai uyumlu, abonelikler (cli.js)
 src/renderer/pet/           panda: three.js sahnesi, animasyon, davranışlar
 src/renderer/chat|settings|banner/   sohbet, ayarlar ve afiş pencereleri
 assets/model/panda.glb      Blender'da yapılmış panda modeli (+ önizlemeler)
@@ -138,7 +235,7 @@ Model, `MODEL_CONTRACT.md` dosyasındaki parça adlarına uyduğu sürece başka
 - **Panda siyah bir kutu olarak görünüyor ya da hiç görünmüyor.**
   - Ayarlar → Görünüm ve davranış → Grafik işlemcisi seçeneğini "Yazılım" yap ve yeniden başlat.
   - Yeniden başlatmak için tepsi menüsünden çıkıp tekrar aç.
-- **İlk anahtar kaydında KWallet şifre soruyor.** Bu normaldir: anahtarı şifreli saklamak için cüzdan açılır.
+- **İlk anahtar kaydında KWallet ya da macOS Anahtar Zinciri şifre soruyor.** Bu normaldir: anahtarı şifreli saklamak için sistemin anahtarlığı açılır. Windows'ta anahtarlar kullanıcı hesabına bağlı olarak (DPAPI) şifrelenir, bir şey sorulmaz.
 - **Model saçmalıyor ya da yanlış sayıyor.**
   - Ollama sağlayıcısında bağlamı 16K ya da üstüne çek.
   - Araç desteği olan bir model seç.
@@ -149,3 +246,5 @@ Model, `MODEL_CONTRACT.md` dosyasındaki parça adlarına uyduğu sürece başka
   | `POFUDUK_PROFILE=<klasör>` | Ayrı bir veri klasörüyle çalışır |
   | `POFUDUK_DEBUG=1` | Arayüz konsolunu terminale yazar |
   | `POFUDUK_DEBUG_PORT=<port>` | Uzaktan hata ayıklamayı açar; yalnızca test için |
+  | `POFUDUK_FAKE_PLATFORM=win32\|darwin` | Kaynak koddan çalışırken ayarlar ekranını başka bir sistemdeymiş gibi gösterir; yalnızca test için |
+  | `--smoke` | Geçici bir profille açılır, pandanın çizildiğini denetler, sonucu yazıp kapanır |

@@ -1,5 +1,5 @@
 // Settings store: JSON in userData, deep-merged over defaults. API keys live in a
-// separate file encrypted with Electron safeStorage (KWallet / libsecret).
+// separate file encrypted with Electron safeStorage (KWallet / libsecret, Windows DPAPI, macOS Keychain).
 const { app, safeStorage } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -9,7 +9,11 @@ const { EventEmitter } = require('events');
 const HOME = os.homedir();
 
 function existingFolders(list) {
-  return list.map(p => path.join(HOME, p)).filter(p => { try { return fs.statSync(p).isDirectory(); } catch { return false; } });
+  // the OS's own Documents/Desktop/Downloads too (on Windows they may live under OneDrive)
+  const own = ['documents', 'desktop', 'downloads'].map(k => { try { return app.getPath(k); } catch { return null; } }).filter(Boolean);
+  const all = [...list.map(p => path.join(HOME, p)), ...own];
+  const seen = new Set();
+  return all.filter(p => { const k = path.resolve(p).toLowerCase(); if (seen.has(k)) return false; seen.add(k); try { return fs.statSync(p).isDirectory(); } catch { return false; } });
 }
 
 const DEFAULTS = {
@@ -40,12 +44,19 @@ const DEFAULTS = {
     nightSleep: true,
     gravity: false,
     shakeSensitivity: 'normal', // low | normal | high
+    windowSeats: true,        // lands and sits on other windows' top edges
+    windowVisits: true,       // now and then jumps onto one by itself
   },
   model: {
     active: 'ollama',
     providers: [
       { id: 'ollama', name: 'Ollama (yerel)', type: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'qwen2.5-coder:14b', contextLength: 16384, think: 'auto' },
       { id: 'anthropic', name: 'Claude (Anthropic)', type: 'anthropic', baseUrl: '', model: 'claude-opus-5-5', effort: 'medium', fallbacks: true },
+      // subscriptions the user is signed in to, through the official command-line tools; each
+      // starts on its cheapest, fastest model (Codex: empty = its newest fast, cheap model)
+      { id: 'claude-code', name: 'Claude aboneliği (Claude Code)', type: 'claude-code', model: 'haiku', effort: 'low', binPath: '' },
+      { id: 'codex', name: 'ChatGPT aboneliği (Codex)', type: 'codex', model: '', effort: 'low', binPath: '' },
+      { id: 'gemini', name: 'Gemini aboneliği (Gemini CLI)', type: 'gemini', model: 'flash-lite', binPath: '' },
       { id: 'omniroute', name: 'OmniRoute', type: 'openai', baseUrl: 'http://127.0.0.1:20128/v1', model: '' },
       { id: 'lmstudio', name: 'LM Studio', type: 'openai', baseUrl: 'http://127.0.0.1:1234/v1', model: '' },
       { id: 'openai', name: 'OpenAI', type: 'openai', baseUrl: 'https://api.openai.com/v1', model: '' },
@@ -68,6 +79,8 @@ const DEFAULTS = {
       notify: 'auto',
       set_timer: 'auto',
       panda_action: 'auto',
+      ai_usage: 'auto',
+      top_processes: 'auto',
     },
     allowedFolders: existingFolders(['Projeler', 'Belgeler', 'Masaüstü', 'İndirilenler', 'Documents', 'Desktop', 'Downloads']),
     outsideFolders: 'ask',    // ask | deny
@@ -83,6 +96,15 @@ const DEFAULTS = {
     onlyWhenAway: true,
     approvalAlert: true,
     bannerSeconds: 7,
+  },
+  // Pofuduk keeps an eye on things and reacts: AI usage limits (the ai-usage app), AI coding
+  // agents finishing their work, system health, and a word now and then.
+  awareness: {
+    aiUsage: { enabled: true, levels: [80, 95], pace: true, resets: true, stale: true, onlyIncluded: false },
+    agents: { enabled: true, claude: true, codex: true, others: true, minSeconds: 60, style: 'sign', system: false },
+    system: { enabled: true, cpu: true, ram: true, disk: true, temp: true, updates: true, uptime: true, uptimeDays: 7 },
+    chatter: { enabled: true, every: 'sometimes', usage: true, system: true, fun: true },
+    maxPerHour: 6,
   },
   sounds: {
     enabled: true,
@@ -133,12 +155,18 @@ class Settings extends EventEmitter {
 
   load() {
     fs.mkdirSync(this.dir, { recursive: true });
+    this.firstRun = !fs.existsSync(this.file);
     try {
       const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       this.data = deepMerge(structuredClone(DEFAULTS), raw);
-      // keep providers that exist in defaults even if the saved list predates them
-      const ids = new Set(this.data.model.providers.map(p => p.id));
-      for (const p of DEFAULTS.model.providers) if (!ids.has(p.id)) this.data.model.providers.push(structuredClone(p));
+      // keep providers that exist in defaults even if the saved list predates them, each in its
+      // place in the default order (after the default that comes before it)
+      const list = this.data.model.providers;
+      DEFAULTS.model.providers.forEach((p, i) => {
+        if (list.some(x => x.id === p.id)) return;
+        const after = i ? list.findIndex(x => x.id === DEFAULTS.model.providers[i - 1].id) : -1;
+        list.splice(after >= 0 ? after + 1 : (i ? list.length : 0), 0, structuredClone(p));
+      });
     } catch { /* first run */ }
     try { this.secrets = JSON.parse(fs.readFileSync(path.join(this.dir, SECRET_FILE), 'utf8')); } catch { this.secrets = {}; }
     return this;

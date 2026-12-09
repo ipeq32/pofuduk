@@ -66,10 +66,19 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; font-family: var(--font); color: var(--ink); -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
-::selection { background: var(--blush-soft); }
+::selection { background: var(--blush-soft); color: var(--ink); }
+input, textarea { caret-color: var(--bamboo-2); }
+::placeholder { color: var(--muted); opacity: 1; font-weight: 600; }
+textarea { resize: none; }
+/* our own focus ring everywhere (keyboard focus only), never the browser's */
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--bamboo); outline-offset: 2px; border-radius: 8px; }
+input:focus-visible, textarea:focus-visible, .pf-select:focus-visible, .pf-slider:focus-visible { outline: none; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
-::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -105,5 +114,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column;
   border: 1px solid var(--line);
 }
+/* Windows: chat and settings are opaque windows (see windows.js); the OS draws corners and shadow */
+html.platform-win32 body { background: var(--bg); }
+html.platform-win32 .window-shell { inset: 0; border-radius: 0; box-shadow: none; border: none; }
 .titlebar { -webkit-app-region: drag; user-select: none; }
-.titlebar button, .titlebar select, .titlebar input, .titlebar .no-drag { -webkit-app-region: no-drag; }
+.titlebar button, .titlebar input, .titlebar .no-drag, .titlebar [data-control] { -webkit-app-region: no-drag; }

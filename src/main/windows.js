@@ -1,14 +1,34 @@
 // Windows: the pet (unmanaged, never takes focus), chat, settings and the drop-down banner.
 // Also moves the pet: drag, gravity drop and walking.
-const { BrowserWindow, screen } = require('electron');
+const { BrowserWindow, screen, nativeTheme } = require('electron');
 const path = require('path');
+const { IS_LINUX, IS_WIN, IS_MAC } = require('./platform');
+const { PopupMenu } = require('./menu');
+const { Desk } = require('./desk');
+const { X11Input, xidOf, SK_BOUNDING, SK_INPUT } = require('./x11input');
+const { seatsFrom, seatAt, seatCrossed, displayAt } = require('./desk/seats');
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const SEAT_CHECK_MS = 1500;
 
 const PRELOAD = path.join(__dirname, '..', 'preload', 'preload.js');
 const URL = (p) => `app://pofuduk/ui/${p}`;
-const BASE_W = 270, BASE_H = 380;
+// The pet window is a transparent stage: the panda is drawn in a fixed "body" rect
+// (BODY_W x BODY_H) and the margins around it hold the speech bubble and particles, so
+// nothing gets clipped while the drawing cost stays that of the body. The body's lower
+// GROUND px hang below the ground line, so paws, props and dangling legs are not cut off.
+// Keep these in sync with src/renderer/pet/main.js.
+const BODY_W = 310, BODY_H = 380, PAD_X = 100, PAD_T = 70, GROUND = 46;
 
 function secureWebPrefs(extra = {}) {
   return { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: false, ...extra };
+}
+
+// Frameless windows with a drawn shadow need transparency. Windows does not resize transparent
+// windows reliably, so there they are opaque (the page drops its shadow margin, see theme.css).
+function frameOpts() {
+  if (!IS_WIN) return { transparent: true, backgroundColor: '#00000000' };
+  return { transparent: false, backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1b21' : '#fffaf3', roundedCorners: true };
 }
 
 function lockDown(win) {
@@ -20,13 +40,23 @@ class Windows {
   constructor({ settings, onPetReady }) {
     this.settings = settings;
     this.pet = null; this.chat = null; this.settingsWin = null; this.banner = null;
-    this.drag = null; this.walk = null; this.fall = null;
+    this.menu = new PopupMenu({ url: URL('menu/index.html'), webPrefs: () => secureWebPrefs(), lockDown });
+    this.drag = null; this.walk = null; this.fall = null; this.leap = null;
+    // sitting on another window's top edge: { id, y, winX, range }; see seats()
+    this.seat = null; this.seatTimer = null; this.seatChecking = false;
+    this.desk = new Desk({ log: (...a) => { if (process.env.POFUDUK_TRACE) console.log(...a); } });
     this.onPetReady = onPetReady;
   }
 
-  petSize() {
-    const k = Math.max(0.6, Math.min(2, this.settings.get().general.scale || 1));
-    return { w: Math.round(BASE_W * k), h: Math.round(BASE_H * k) };
+  layout(k = Math.max(0.6, Math.min(2, this.settings.get().general.scale || 1))) {
+    const bw = Math.round(BODY_W * k), bh = Math.round(BODY_H * k), px = Math.round(PAD_X * k), pt = Math.round(PAD_T * k);
+    return { k, bw, bh, px, pt, gp: Math.round(GROUND * k), ww: bw + 2 * px, wh: bh + pt };
+  }
+  // size of the panda's body rect; positions passed around below are body positions
+  petSize() { const L = this.layout(); return { w: L.bw, h: L.bh }; }
+  bodyPos() {
+    const [x, y] = this.pet.getPosition(); const L = this.layout();
+    return [x + L.px, y + L.pt];
   }
 
   allBounds() {
@@ -37,28 +67,36 @@ class Windows {
   }
 
   displayOfPet() {
-    const [x, y] = this.pet.getPosition(); const { w, h } = this.petSize();
+    const [x, y] = this.bodyPos(); const { w, h } = this.petSize();
     return screen.getDisplayNearestPoint({ x: x + Math.round(w / 2), y: y + Math.round(h / 2) });
   }
 
   createPet() {
-    const { w, h } = this.petSize();
+    const L = this.layout(); const w = L.bw, h = L.bh;
     const s = this.settings.get();
-    let { x, y } = s.pet;
-    const primary = screen.getPrimaryDisplay().workArea;
+    let { x, y } = s.pet; // body position
     const valid = Number.isFinite(x) && Number.isFinite(y) && screen.getAllDisplays().some(d => x + w / 2 >= d.bounds.x && x + w / 2 <= d.bounds.x + d.bounds.width && y + h / 2 >= d.bounds.y && y + h / 2 <= d.bounds.y + d.bounds.height);
-    if (!valid) { x = primary.x + primary.width - w - 80; y = primary.y + primary.height - h; }
+    if (!valid) [x, y] = this.homePos();
     this.pet = new BrowserWindow({
-      width: w, height: h, x, y,
+      width: L.ww, height: L.wh, x: x - L.px, y: y - L.pt,
       transparent: true, frame: false, resizable: false, movable: true, hasShadow: false,
       alwaysOnTop: s.general.alwaysOnTop, skipTaskbar: true, focusable: false, show: false,
       backgroundColor: '#00000000', title: s.general.name,
+      ...(IS_WIN ? { type: 'toolbar' } : {}),          // not in Alt+Tab
+      ...(IS_MAC ? { acceptFirstMouse: true } : {}),   // a click on the panda works without activating the app first
       webPreferences: secureWebPrefs({ backgroundThrottling: false }),
     });
     lockDown(this.pet);
+    // Linux/X11 cuts the window to the panda's shape (pet:shape). Windows and macOS have no
+    // such shape: the window lets clicks through and still gets mouse moves, and the page says
+    // when the pointer is over the panda (pet:hit).
+    if (!IS_LINUX) { this.petInteractive = false; this.pet.setIgnoreMouseEvents(true, { forward: true }); }
+    // on every Space; skipTransformProcessType keeps the Dock icon (and Dock clicks) as they are
+    if (IS_MAC) { try { this.pet.setVisibleOnAllWorkspaces(true, { skipTransformProcessType: true }); } catch {} }
     this.pet.loadURL(URL('pet/index.html'));
-    this.pet.once('ready-to-show', () => { this.pet.showInactive(); this.onPetReady?.(); });
+    this.pet.once('ready-to-show', () => { this.pet.showInactive(); this.sendViewport(true); this.onPetReady?.(); setTimeout(() => this.reseat(), 1500); });
     this.pet.on('closed', () => { this.pet = null; });
+    this.pet.webContents.on('did-finish-load', () => this.sendViewport(true)); // also after a reload
     // backgroundThrottling is off (so timers keep running while unfocused), which also means
     // the page never sees itself as hidden: tell it to stop drawing while the window is hidden.
     this.pet.on('hide', () => this.pet?.webContents.send('pet:command', { type: 'pause', on: true }));
@@ -66,50 +104,139 @@ class Windows {
     return this.pet;
   }
 
-  resizePet() {
-    if (!this.pet) return;
-    const { w, h } = this.petSize();
-    const [x, y] = this.pet.getPosition(); const [ow, oh] = this.pet.getSize();
-    this.pet.setBounds({ x: x + Math.round((ow - w) / 2), y: y + (oh - h), width: w, height: h });
+  // Linux/X11: clicks land only on what the panda drew (see updateInputMask in the pet page).
+  // rects in the page's CSS px; dpr: X pixels per CSS px. false: not possible here, the window
+  // keeps taking clicks in its whole shape box.
+  async setPetInput({ rects, dpr } = {}) {
+    if (!IS_LINUX || !this.pet || this.x11 === false || !Array.isArray(rects) || rects.length > 2000) return this.x11 !== false;
+    if (!this.x11) {
+      const x = new X11Input({ log: (...a) => { if (process.env.POFUDUK_DEBUG) console.log(...a); } });
+      try { await x.connect(); this.x11 = x; } catch { this.x11 = false; return false; }
+    }
+    const k = clamp(Number(dpr) || 1, 0.5, 4), [ww, wh] = this.pet.getSize(), W = Math.round(ww * k), H = Math.round(wh * k);
+    const out = [];
+    for (const r of rects) {
+      if (!Array.isArray(r) || r.length !== 4 || !r.every(Number.isFinite)) continue;
+      const x = clamp(Math.floor(r[0] * k), 0, W), y = clamp(Math.floor(r[1] * k), 0, H);
+      const w = clamp(Math.ceil((r[0] + r[2]) * k), 0, W) - x, h = clamp(Math.ceil((r[1] + r[3]) * k), 0, H) - y;
+      if (w > 0 && h > 0) out.push([x, y, w, h]);
+    }
+    try { await this.x11.setInputShape(xidOf(this.pet), out); this.inputRects = out; return true; }
+    catch (e) { if (process.env.POFUDUK_DEBUG) console.log('[x11]', e.message); return true; }
+  }
+  // tests: the window's X shapes as the server has them
+  async petShapes() {
+    if (!this.x11 || !this.pet) return null;
+    const xid = xidOf(this.pet);
+    return { input: await this.x11.getShape(xid, SK_INPUT), bounding: await this.x11.getShape(xid, SK_BOUNDING), sent: this.inputRects || [] };
   }
 
+  setPetInteractive(on) {
+    if (IS_LINUX || !this.pet || this.petInteractive === on) return;
+    this.petInteractive = on;
+    this.pet.setIgnoreMouseEvents(!on, { forward: true });
+  }
+
+  homePos() {
+    const wa = screen.getPrimaryDisplay().workArea; const L = this.layout();
+    return [wa.x + wa.width - L.bw - 60, wa.y + wa.height - L.bh + L.gp];
+  }
+
+  resizePet() {
+    if (!this.pet) return;
+    // keep the panda's feet where they are: old layout from the current window width
+    const [wx, wy] = this.pet.getPosition(); const [ow] = this.pet.getSize();
+    const O = this.layout(ow / (BODY_W + 2 * PAD_X)), L = this.layout();
+    const cx = wx + O.px + O.bw / 2, ground = wy + O.pt + O.bh - O.gp;
+    this.pet.setBounds({ x: Math.round(cx - L.bw / 2 - L.px), y: Math.round(ground + L.gp - L.bh - L.pt), width: L.ww, height: L.wh });
+    this.sendViewport(true);
+  }
+
+  // x, y: body position (top-left of the panda's drawing rect)
   setPetPos(x, y) {
     if (!this.pet) return;
-    const { w, h } = this.petSize(); const b = this.allBounds();
+    const L = this.layout(); const w = L.bw, h = L.bh; const b = this.allBounds();
     const nx = Math.round(Math.min(Math.max(x, b.x - w * 0.4), b.r - w * 0.6));
-    const ny = Math.round(Math.min(Math.max(y, b.y - h * 0.3), b.b - h * 0.75));
+    const ny = Math.round(Math.min(Math.max(y, b.y - h * 0.3), b.b - h + L.gp));
     if (process.env.POFUDUK_TRACE) console.log('[pos]', Math.round(x), Math.round(y), '->', nx, ny, (new Error().stack.split('\n')[2] || '').trim());
-    this.pet.setPosition(nx, ny);
+    this.pet.setPosition(nx - L.px, ny - L.pt);
+    this.sendViewport();
+  }
+
+  // The part of the pet window that is on screen, in window coordinates: the bubble and
+  // particles stay inside it when the panda stands at a screen edge.
+  sendViewport(force = false) {
+    if (!this.pet) return;
+    const [wx, wy] = this.pet.getPosition(); const [ww, wh] = this.pet.getSize();
+    const disp = this.displayOfPet(), d = disp.bounds, wa = disp.workArea;
+    const v = { l: Math.max(0, d.x - wx), t: Math.max(0, d.y - wy), r: Math.min(ww, d.x + d.width - wx), b: Math.min(wh, d.y + d.height - wy) };
+    // standing on top of a bottom panel (taskbar) or on another window's top edge: Pofuduk may
+    // sit on that edge, legs dangling
+    const onGround = Math.abs(this.bodyPos()[1] - this.groundY()) <= 3;
+    v.seat = this.seat && onGround ? 'window' : !this.seat && onGround && d.y + d.height - (wa.y + wa.height) >= 20 ? 'panel' : null;
+    v.ledge = !!v.seat;
+    const key = `${v.l},${v.t},${v.r},${v.b},${v.seat}`;
+    if (!force && key === this._viewKey) return;
+    this._viewKey = key;
+    this.pet.webContents.send('pet:event', { type: 'viewport', ...v });
   }
 
   savePetPos() {
     if (!this.pet) return;
-    const [x, y] = this.pet.getPosition();
+    const [x, y] = this.bodyPos();
     this.settings.set({ pet: { x, y } });
   }
 
   // ---- drag / gravity ------------------------------------------------------------
-  dragStart(offX, offY) { this.stopWalk(); this.stopFall(); this.drag = { offX, offY }; }
+  // offX/offY: pointer position inside the window when the drag started
+  dragStart(offX, offY) {
+    this.stopWalk(); this.stopFall(); this.stopLeap(); this.leaveSeat();
+    const L = this.layout(); this.drag = { offX: offX - L.px, offY: offY - L.pt };
+    // ask where the windows are now, so the answer is there when the panda is let go
+    this.seatsAhead = this.seatsEnabled() ? this.seats(0) : null;
+  }
   dragMove(sx, sy) { if (this.drag) this.setPetPos(sx - this.drag.offX, sy - this.drag.offY); }
-  dragEnd(vx = 0) {
+  async dragEnd(vx = 0) {
     this.drag = null;
-    if (this.settings.get().behavior.gravity) this.dropToGround(vx); else this.savePetPos();
+    const ahead = this.seatsAhead; this.seatsAhead = null;
+    if (this.settings.get().behavior.gravity) { this.dropToGround(vx, ahead); return; }
+    // no gravity: put down close to a window's top edge, it sits there
+    const seats = await this.seatsQuick(ahead);
+    if (this.drag || this.fall || this.leap) return;
+    const L = this.layout(); const [x, y] = this.bodyPos();
+    const hit = seatAt(seats, x + L.bw / 2, y + L.bh - L.gp, { dy: Math.round(28 * L.k) });
+    if (hit) this.sitOn(hit.seat, clamp(x + L.bw / 2, hit.range[0], hit.range[1]), true);
+    else this.savePetPos();
   }
-  stopFall() { if (this.fall) { clearInterval(this.fall); this.fall = null; } }
+  stopFall() { if (this.fall) { clearInterval(this.fall); this.fall = null; } this.fallToken = null; }
 
+  // where the feet rest: the window edge the panda sits on, or the bottom of the work area
   groundY() {
-    const d = this.displayOfPet().workArea; const { h } = this.petSize();
-    return d.y + d.height - h;
+    const L = this.layout();
+    if (this.seat) return this.seat.y - L.bh + L.gp;
+    const d = this.displayOfPet().workArea;
+    return d.y + d.height - L.bh + L.gp;
   }
 
-  dropToGround(vx = 0) {
-    this.stopFall();
-    let [x, y] = this.pet.getPosition(); let vy = 0; let bounced = false;
-    vx = Math.max(-40, Math.min(40, vx));
-    const ground = this.groundY();
-    if (y >= ground - 2) { this.savePetPos(); this.pet?.webContents.send('pet:event', { type: 'land', hard: false }); return; }
+  async dropToGround(vx = 0, ahead = null) {
+    this.stopFall(); this.stopLeap(); this.leaveSeat();
+    const token = this.fallToken = {};
+    const seats = await this.seatsQuick(ahead);
+    if (this.fallToken !== token || this.drag || !this.pet) return;
+    const L = this.layout();
+    let [x, y] = this.bodyPos(); let vy = 0; let bounced = false;
+    vx = clamp(vx, -40, 40);
+    const ground = this.groundY(), feet = (by) => by + L.bh - L.gp;
+    // already standing on a window's edge
+    const on = seatAt(seats, x + L.bw / 2, feet(y));
+    if (on) { this.sitOn(on.seat, x + L.bw / 2, false); this.savePetPos(); this.pet.webContents.send('pet:event', { type: 'land', hard: false }); return; }
+    if (y >= ground - 2) { this.savePetPos(); this.pet.webContents.send('pet:event', { type: 'land', hard: false }); return; }
     this.fall = setInterval(() => {
+      const before = feet(y);
       vy += 2.2; y += vy; x += vx; vx *= 0.92;
+      // lands on the first window edge the feet pass through on the way down
+      const s = vy > 0 && seatCrossed(seats, x + L.bw / 2, before + 0.5, feet(y));
+      if (s) { this.stopFall(); this.sitOn(s, x + L.bw / 2, false); this.savePetPos(); this.pet?.webContents.send('pet:event', { type: 'land', hard: vy > 12, seat: true }); return; }
       if (y >= ground) {
         y = ground;
         if (!bounced && vy > 12) { vy = -vy * 0.28; bounced = true; this.pet?.webContents.send('pet:event', { type: 'land', hard: true }); }
@@ -119,28 +246,157 @@ class Windows {
     }, 16);
   }
 
+  // ---- other windows' top edges --------------------------------------------------
+  seatsEnabled() { return this.settings.get().behavior.windowSeats !== false; }
+  // null when the window list could not be read this time
+  async seats(maxAge = 250) {
+    if (!this.pet || !this.seatsEnabled()) return [];
+    const list = await this.desk.windows({ maxAge, ownBounds: this.pet.getBounds() }).catch(() => null);
+    if (!list || !this.pet) return null;
+    const L = this.layout();
+    return seatsFrom(list, screen.getAllDisplays(), { pw: Math.round(150 * L.k), ph: L.bh - L.gp });   // the panda is ~150 px wide   // the whole panda fits above the edge
+  }
+  // for a drop or a fall: no waiting on a slow list, the panda just falls past the windows
+  async seatsQuick(pending = null, ms = 250) {
+    const p = pending || this.seats(150);
+    return (await Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))])) || [];
+  }
+  sitOn(s, cx, announce = true) {
+    const L = this.layout(); const r = s.ranges.find(q => cx >= q[0] - 1 && cx <= q[1] + 1) || s.ranges[0];
+    this.seat = { id: s.id, y: s.y, winX: s.win.x, range: r };
+    this.setPetPos(clamp(cx, r[0], r[1]) - L.bw / 2, s.y - L.bh + L.gp);
+    this.sendViewport(true);
+    if (announce) this.pet?.webContents.send('pet:event', { type: 'land', hard: false, seat: true });
+    this.savePetPos();
+    clearInterval(this.seatTimer);
+    this.seatTimer = setInterval(() => this.checkSeat(), SEAT_CHECK_MS);
+  }
+  leaveSeat() {
+    if (!this.seat && !this.seatTimer) return;
+    this.seat = null; clearInterval(this.seatTimer); this.seatTimer = null;
+    this.sendViewport(true);
+  }
+  // after a restart: back on the window it sat on, if that is still there
+  async reseat() {
+    if (!this.pet || this.seat || this.drag || this.walk || this.fall || this.leap) return;
+    const L = this.layout(); const [x, y] = this.bodyPos();
+    if (Math.abs(y - this.groundY()) <= 3) return;
+    const hit = seatAt((await this.seats(0)) || [], x + L.bw / 2, y + L.bh - L.gp, { dy: 4 });
+    if (hit && !this.seat && !this.drag) this.sitOn(hit.seat, x + L.bw / 2, false);
+  }
+  // while sitting: ride along when the window moves, jump down when it goes away or gets covered
+  async checkSeat() {
+    if (!this.seat || this.drag || this.leap || this.seatChecking || !this.pet?.isVisible()) return;
+    this.seatChecking = true;
+    try {
+      const seats = await this.seats(0);
+      if (!seats) return;                      // could not look this time: keep sitting, look again
+      const cur = this.seat; if (!cur || this.drag || this.leap) return;
+      const L = this.layout(); const [x] = this.bodyPos(); const cx = x + L.bw / 2;
+      const s = seats.find(q => q.id === cur.id);
+      const nx = s ? cx + (s.win.x - cur.winX) : cx;
+      const r = s && s.ranges.find(q => nx >= q[0] - 2 && nx <= q[1] + 2);
+      if (r) {
+        const moved = s.y !== cur.y || s.win.x !== cur.winX;
+        this.seat = { id: s.id, y: s.y, winX: s.win.x, range: r };
+        if (moved) { this.stopWalk(); this.setPetPos(clamp(nx, r[0], r[1]) - L.bw / 2, s.y - L.bh + L.gp); this.savePetPos(); }
+        return;
+      }
+      this.stopWalk();
+      this.dropToGround(0);
+    } finally { this.seatChecking = false; }
+  }
+
+  // jump onto a window edge by itself (explicit: asked to, e.g. "sit")
+  async visitWindow(explicit = false) {
+    if (!this.pet || this.drag || this.leap || this.fall || this.seat) return false;
+    if (!explicit && this.chat?.isVisible()) return false;
+    const seats = await Promise.race([this.seats(0), new Promise(r => setTimeout(() => r(null), 4000))]);
+    if (!seats || !this.pet || this.drag || this.leap || this.fall || this.seat) return false;
+    const L = this.layout(); const [x, y] = this.bodyPos(); const cx = x + L.bw / 2;
+    const disp = this.displayOfPet();
+    const near = seats.filter(s => displayAt([disp], s.win.x + s.win.w / 2, s.y + 1))
+      .flatMap(s => s.ranges.map(r => ({ s, r, d: Math.abs(clamp(cx, r[0], r[1]) - cx) + Math.abs(s.y - (y + L.bh)) * 0.3 })))
+      .filter(c => c.r[1] - c.r[0] >= 30);
+    if (!near.length) return false;
+    // a nearby window more often than a far one
+    near.sort((a, b) => a.d - b.d);
+    const c = near[Math.min(near.length - 1, Math.floor(Math.random() ** 2 * near.length))];
+    const tcx = clamp(cx + (Math.random() - 0.5) * 160, c.r[0] + 10, c.r[1] - 10);
+    this.leapTo(tcx, c.s.y, c.s);
+    return true;
+  }
+  hopDown(dir = 0) {
+    if (!this.seat || this.drag || this.leap) return false;
+    const L = this.layout(); const [x] = this.bodyPos(); const cx = x + L.bw / 2;
+    const wa = this.displayOfPet().workArea, r = this.seat.range;
+    dir ||= cx - r[0] < r[1] - cx ? -1 : 1;
+    this.stopWalk(); this.leaveSeat();
+    const tcx = clamp(cx + dir * (80 + Math.random() * 120), wa.x + L.bw * 0.25, wa.x + wa.width - L.bw * 0.25);
+    this.leapTo(tcx, wa.y + wa.height, null);
+    return true;
+  }
+  // a jump along an arc, from where the panda is to centre x tcx with its feet at feetY
+  leapTo(tcx, feetY, seat) {
+    this.stopWalk(); this.stopFall(); this.stopLeap();
+    const L = this.layout(); const [sx, sy] = this.bodyPos();
+    const tx = tcx - L.bw / 2, ty = feetY - L.bh + L.gp;
+    const dist = Math.hypot(tx - sx, ty - sy);
+    const dur = clamp(420 + dist * 0.45, 520, 1250), lift = 60 + Math.min(140, Math.abs(ty - sy) * 0.15) * L.k;
+    const dir = tx >= sx ? 1 : -1;
+    this.pet.webContents.send('pet:event', { type: 'leap', on: true, dir });
+    const leap = this.leap = { timer: null };
+    const crouch = setTimeout(() => {
+      if (this.leap !== leap) return;
+      const t0 = Date.now();
+      leap.timer = setInterval(() => {
+        const t = Math.min(1, (Date.now() - t0) / dur);
+        const e = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);             // ease in-out sideways
+        this.setPetPos(sx + (tx - sx) * e, sy + (ty - sy) * t - 4 * t * (1 - t) * (lift + Math.max(0, sy - ty) * 0.35));
+        if (t < 1) return;
+        this.stopLeap();
+        if (seat) this.sitOn(seat, tcx, true);
+        else { this.setPetPos(tx, ty); this.savePetPos(); this.sendViewport(true); this.pet?.webContents.send('pet:event', { type: 'land', hard: false }); }
+      }, 16);
+    }, 260);
+    leap.crouch = crouch;
+  }
+  stopLeap() {
+    if (!this.leap) return;
+    clearTimeout(this.leap.crouch); clearInterval(this.leap.timer); this.leap = null;
+    this.pet?.webContents.send('pet:event', { type: 'leap', on: false });
+  }
+
   // ---- walking -------------------------------------------------------------------
   walkTo(dir, distance, explicit = false) {
-    if (!this.pet || this.drag) return;
+    if (!this.pet || this.drag || this.leap || this.fall) return;
     if (!explicit && this.chat?.isVisible()) { this.pet.webContents.send('pet:event', { type: 'walk', walking: false }); return; }
     this.stopWalk();
     const s = this.settings.get().behavior;
     const wa = this.displayOfPet().workArea; const { w, h } = this.petSize();
-    let [x, y] = this.pet.getPosition();
-    let tx = x + dir * distance, ty = y;
-    if (s.wanderArea === 'anywhere' && Math.random() < 0.5) ty = wa.y + Math.random() * (wa.height - h);
-    tx = Math.max(wa.x, Math.min(wa.x + wa.width - w, tx));
-    ty = Math.max(wa.y, Math.min(wa.y + wa.height - h, ty));
+    let [x, y] = this.bodyPos(); const ground = this.groundY();
+    let tx = x + dir * distance, ty = y, offEdge = false;
+    if (this.seat) {
+      // along the window's top edge; asked to go past its end, it hops down
+      const r = this.seat.range; let tcx = tx + w / 2;
+      if (tcx < r[0] || tcx > r[1]) { offEdge = explicit; tcx = clamp(tcx, r[0], r[1]); }   // on its own it stays, and leaves later
+      tx = tcx - w / 2; ty = ground;
+    } else {
+      if (s.wanderArea === 'anywhere' && Math.random() < 0.5) ty = wa.y + Math.random() * (ground - wa.y);
+      // the body rect is wider than the panda: let its empty sides go past the screen edge
+      tx = Math.max(wa.x - w * 0.25, Math.min(wa.x + wa.width - w * 0.75, tx));
+      ty = Math.max(wa.y, Math.min(ground, ty));
+    }
     const dist = Math.hypot(tx - x, ty - y);
-    if (dist < 20) { this.pet.webContents.send('pet:event', { type: 'walk', walking: false }); return; }
+    if (dist < 20) { this.pet.webContents.send('pet:event', { type: 'walk', walking: false }); if (offEdge) this.hopDown(dir); return; }
     const speed = 75 / 30; const steps = Math.ceil(dist / speed); let i = 0;
     const sx = x, sy = y;
     this.pet.webContents.send('pet:event', { type: 'walk', walking: true, dir: tx >= x ? 1 : -1 });
     this.walk = setInterval(() => {
       i++;
       const t = i / steps;
-      this.setPetPos(sx + (tx - sx) * t, sy + (ty - sy) * t);
-      if (i >= steps) this.stopWalk(true);
+      this.setPetPos(sx + (tx - sx) * t, this.seat ? this.groundY() : sy + (ty - sy) * t);
+      if (i >= steps) { this.stopWalk(true); if (offEdge && this.seat) this.hopDown(dir); }
     }, 33);
   }
   stopWalk(arrived = false) {
@@ -154,9 +410,9 @@ class Windows {
   chatBounds() {
     const W = 430, H = 640;
     if (!this.pet) return { width: W, height: H };
-    const [px, py] = this.pet.getPosition(); const { w, h } = this.petSize();
+    const [px, py] = this.bodyPos(); const { w, h } = this.petSize();
     const wa = this.displayOfPet().workArea;
-    let x = px + w - 10 + W <= wa.x + wa.width ? px + w - 10 : px - W + 10;
+    let x = px + w - 50 + W <= wa.x + wa.width ? px + w - 50 : px - W + 50;
     x = Math.max(wa.x + 8, Math.min(wa.x + wa.width - W - 8, x));
     const y = Math.max(wa.y + 8, Math.min(wa.y + wa.height - H - 8, py + h - H));
     return { x: Math.round(x), y: Math.round(y), width: W, height: H };
@@ -170,8 +426,8 @@ class Windows {
     }
     const b = this.chatBounds();
     this.chat = new BrowserWindow({
-      ...b, minWidth: 360, minHeight: 420, frame: false, transparent: true, resizable: true, show: false,
-      backgroundColor: '#00000000', title: `${this.settings.get().general.name} — Sohbet`, skipTaskbar: false,
+      ...b, minWidth: 360, minHeight: 420, frame: false, ...frameOpts(), resizable: true, show: false,
+      title: `${this.settings.get().general.name} — Sohbet`, skipTaskbar: false,
       alwaysOnTop: !!this.settings.get().pet.chatPinned, icon: this.iconPath,
       webPreferences: secureWebPrefs(),
     });
@@ -190,7 +446,7 @@ class Windows {
     const wa = screen.getPrimaryDisplay().workArea;
     this.settingsWin = new BrowserWindow({
       width: 900, height: 660, x: wa.x + Math.round((wa.width - 900) / 2), y: wa.y + Math.round((wa.height - 660) / 2),
-      minWidth: 760, minHeight: 520, frame: false, transparent: true, show: false, backgroundColor: '#00000000',
+      minWidth: 760, minHeight: 520, frame: false, ...frameOpts(), show: false,
       title: `${this.settings.get().general.name} — Ayarlar`, icon: this.iconPath, webPreferences: secureWebPrefs(),
     });
     lockDown(this.settingsWin);
@@ -226,6 +482,7 @@ class Windows {
     if (this.chat?.webContents === webContents) return 'chat';
     if (this.settingsWin?.webContents === webContents) return 'settings';
     if (this.banner?.webContents === webContents) return 'banner';
+    if (this.menu.owns(webContents)) return 'menu';
     return null;
   }
 }

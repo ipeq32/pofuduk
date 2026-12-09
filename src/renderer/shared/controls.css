@@ -1,0 +1,98 @@
+/* Pofuduk's own controls (see controls.js). Colours come from theme.css. */
+
+/* ---- shared field look ---------------------------------------------------------------------- */
+.pf-select, .pf-stepper, .pf-combo, .pf-field {
+  display: inline-flex; align-items: center; min-height: 34px;
+  border: 1.5px solid var(--line-2); background: var(--panel); border-radius: 11px;
+  font: inherit; font-size: 13px; font-weight: 700; color: var(--ink);
+  transition: border-color .15s, box-shadow .15s, background .15s;
+}
+.pf-select:hover, .pf-stepper:hover, .pf-combo:hover { border-color: color-mix(in srgb, var(--bamboo) 45%, var(--line-2)); }
+.pf-select:focus-visible, .pf-select.open, .pf-stepper:focus-within, .pf-combo:focus-within, .pf-combo.open {
+  outline: none; border-color: var(--bamboo); box-shadow: 0 0 0 3px var(--bamboo-soft);
+}
+
+/* ---- drop-down -------------------------------------------------------------------------------- */
+.pf-select { gap: 8px; padding: 0 9px 0 12px; cursor: pointer; text-align: left; min-width: 120px; max-width: 100%; }
+.pf-select:disabled { opacity: .55; cursor: default; }
+.pf-select-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-select-label.ph { color: var(--muted); font-weight: 600; }
+.pf-chev { display: grid; place-items: center; width: 18px; height: 18px; color: var(--muted); transition: transform .18s; flex: none; }
+.pf-chev svg, .pf-combo-btn svg { width: 16px; height: 16px; }
+.pf-select.open .pf-chev { transform: rotate(180deg); color: var(--bamboo-2); }
+
+/* ---- pop-over list ------------------------------------------------------------------------------ */
+#pf-layer { position: fixed; inset: 0; pointer-events: none; z-index: 1000; }
+#pf-layer > * { pointer-events: auto; }
+.pf-pop {
+  position: fixed; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--panel); border: 1px solid var(--line-2); border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(40, 25, 10, .18), 0 2px 8px rgba(40, 25, 10, .08);
+  padding: 5px; animation: pf-pop-in .14s cubic-bezier(.2, .9, .3, 1.2);
+  transform-origin: top center;
+}
+.pf-pop.up { transform-origin: bottom center; }
+.pf-pop.closing { animation: pf-pop-out .12s ease-in forwards; pointer-events: none; }
+@keyframes pf-pop-in { from { opacity: 0; transform: translateY(-4px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes pf-pop-out { to { opacity: 0; transform: translateY(-3px) scale(.98); } }
+.pf-opt {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px;
+  font-size: 13px; font-weight: 700; color: var(--ink); cursor: pointer; white-space: nowrap;
+}
+.pf-opt.act { background: var(--panel-2); }
+.pf-opt.sel { color: var(--bamboo-2); }
+.pf-opt.sel.act { background: var(--bamboo-soft); }
+.pf-opt-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pf-opt-d { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.pf-opt-tick { width: 16px; height: 16px; flex: none; color: var(--bamboo-2); }
+.pf-opt-tick svg { width: 16px; height: 16px; display: block; }
+.pf-empty { padding: 10px 12px; font-size: 12.5px; color: var(--muted); font-weight: 700; }
+
+/* ---- slider ------------------------------------------------------------------------------------- */
+.pf-slider { display: inline-flex; align-items: center; gap: 12px; outline: none; }
+.pf-track { position: relative; width: 170px; height: 22px; cursor: pointer; touch-action: none; }
+.pf-track::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 6px; margin-top: -3px; border-radius: 99px; background: var(--line-2); }
+.pf-fill { position: absolute; left: 0; top: 50%; height: 6px; margin-top: -3px; border-radius: 99px; background: linear-gradient(90deg, var(--bamboo), var(--bamboo-2)); }
+.pf-thumb {
+  position: absolute; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%;
+  background: #fff; border: 2px solid var(--bamboo); box-shadow: 0 2px 6px rgba(40, 25, 10, .22);
+  transition: transform .15s cubic-bezier(.34, 1.56, .64, 1), box-shadow .15s;
+}
+.pf-slider:focus-visible .pf-thumb, .pf-slider.drag .pf-thumb { box-shadow: 0 0 0 5px var(--bamboo-soft), 0 2px 6px rgba(40, 25, 10, .22); }
+.pf-slider.drag .pf-thumb, .pf-track:hover .pf-thumb { transform: scale(1.12); }
+.pf-slider-val { min-width: 46px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 900; font-size: 12.5px; color: var(--ink-2); }
+
+/* ---- number stepper ----------------------------------------------------------------------------- */
+.pf-stepper { padding: 2px; gap: 2px; }
+.pf-step {
+  width: 28px; height: 28px; border: none; border-radius: 8px; background: var(--panel-2); color: var(--ink-2);
+  font: inherit; font-size: 16px; font-weight: 900; line-height: 1; cursor: pointer; display: grid; place-items: center;
+}
+.pf-step:hover:not(:disabled) { background: var(--bamboo-soft); color: var(--bamboo-2); }
+.pf-step:disabled { opacity: .4; cursor: default; }
+.pf-step-in { width: 46px; border: none; background: transparent; text-align: center; font: inherit; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--ink); outline: none; padding: 0; }
+.pf-step-unit { font-size: 12px; font-weight: 700; color: var(--muted); padding-right: 4px; }
+
+/* ---- time ---------------------------------------------------------------------------------------- */
+.pf-time { display: inline-flex; align-items: center; gap: 4px; }
+.pf-time .pf-select { min-width: 0; width: 66px; padding: 0 6px 0 10px; font-variant-numeric: tabular-nums; }
+.pf-time-sep { font-weight: 900; color: var(--muted); }
+
+/* ---- combo box ----------------------------------------------------------------------------------- */
+.pf-combo { padding: 0 4px 0 0; width: 260px; }
+.pf-combo-in { flex: 1; min-width: 0; border: none; background: transparent; font: inherit; font-weight: 600; color: var(--ink); padding: 7px 10px; outline: none; }
+.pf-combo-btn { width: 26px; height: 26px; border: none; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+.pf-combo-btn:hover { background: var(--panel-2); color: var(--ink-2); }
+.pf-combo.open .pf-combo-btn svg { transform: rotate(180deg); }
+
+/* ---- tooltip -------------------------------------------------------------------------------------- */
+.pf-tip {
+  position: fixed; max-width: 260px; padding: 6px 10px; border-radius: 9px;
+  background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 800; line-height: 1.35;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .2); pointer-events: none !important;
+  animation: pf-tip-in .12s ease-out;
+}
+.pf-tip.closing { animation: pf-pop-out .1s ease-in forwards; }
+@keyframes pf-tip-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.pf-tip.below { animation-name: pf-tip-in-below; }
+@keyframes pf-tip-in-below { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }

@@ -22,7 +22,13 @@ const bubbleEl = $('#bubble');
 // scene
 // ---------------------------------------------------------------------------------------------
 let renderer, scene, camera, root, N, signTex, shadow, pandaBox, signBox, outlineMat;
-const VIEW_H = 2.0, VIEW_BOTTOM = -0.03, FOV = 22;
+// Window layout (keep in sync with src/main/windows.js): the panda is drawn in the body rect
+// only; the margins hold the bubble and particles. The ground line sits GROUND px above the
+// bottom of the body so paws and props in front of it are not cut off.
+const BODY_W = 310, BODY_H = 380, PAD_X = 100, PAD_T = 70, GROUND = 46;
+const VIEW_H = 2.0, VIEW_BOTTOM = -GROUND / BODY_H * VIEW_H, FOV = 22;
+const L = { x: PAD_X, y: PAD_T, w: BODY_W, h: BODY_H };   // body rect in window px
+const VP = { l: 0, t: 0, r: 9999, b: 9999, ledge: false, seat: null };  // on-screen part of the window; seat: panel | window | null
 
 function setupRenderer(quality) {
   renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: quality !== 'saver', powerPreference: 'low-power', premultipliedAlpha: true });
@@ -42,9 +48,11 @@ function setupRenderer(quality) {
 }
 
 function resize() {
-  const w = window.innerWidth, h = window.innerHeight;
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h; camera.updateProjectionMatrix();
+  const k = window.innerWidth / (BODY_W + 2 * PAD_X);
+  Object.assign(L, { x: Math.round(PAD_X * k), y: Math.round(PAD_T * k), w: Math.round(BODY_W * k), h: Math.round(BODY_H * k) });
+  Object.assign(canvas.style, { left: `${L.x}px`, top: `${L.y}px`, width: `${L.w}px`, height: `${L.h}px` });
+  renderer.setSize(L.w, L.h, false);
+  camera.aspect = L.w / L.h; camera.updateProjectionMatrix();
   needShape = true;
 }
 window.addEventListener('resize', () => renderer && resize());
@@ -62,7 +70,7 @@ function makeShadow() {
 // ---- accessories (procedural, attached to contract nodes) --------------------------------------
 let accessory = null;
 function applyAccessory(kind) {
-  if (accessory) { accessory.parent?.remove(accessory); accessory = null; }
+  if (accessory) { accessory.parent?.remove(accessory); accessory = null; shapeMeshes = null; }
   if (!kind || kind === 'none' || !N.Head) return;
   const toon = (c) => new THREE.MeshToonMaterial({ color: c });
   const g = new THREE.Group(); g.name = 'Accessory';
@@ -82,7 +90,7 @@ function applyAccessory(kind) {
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.05, 6), toon(0x559d59)); g.add(stem);
     g.position.set(0.05, 0.44, 0.02); g.rotation.z = -0.4; N.Head.add(g);
   }
-  accessory = g;
+  accessory = g; shapeMeshes = null; // re-collect for the window shape
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -96,11 +104,13 @@ const st = {
   dizzyUntil: 0, happyUntil: 0, sadUntil: 0, talkUntil: 0, blinkUntil: 0, pettingUntil: 0, yawnUntil: 0,
   action: null,              // { name, start, dur }
   sign: null,                // { kind, since, until }
+  ledge: null,               // sitting on the taskbar's edge, legs dangling: { since, until, ph, amp, rate }
   lastInteraction: now(),
   nextBlink: now() + 2000, nextLook: now() + 3000, nextIdle: now() + 20000, nextWander: now() + 15000, nextZ: 0, nextHeart: 0,
+  nextVisit: now() + 120000, seatLeaveAt: Infinity,  // jumping onto other windows
   look: { y: 0, z: 0, x: 0 },
 };
-const W = { walk: 0, hold: 0, sleep: 0, work: 0, sign: 0, wave: 0, dance: 0, eat: 0, think: 0, stretch: 0, dizzy: 0, happy: 0, sad: 0 };
+const W = { walk: 0, hold: 0, sleep: 0, work: 0, sign: 0, wave: 0, dance: 0, eat: 0, think: 0, stretch: 0, dizzy: 0, happy: 0, sad: 0, ledge: 0 };
 const hop = { y: 0, v: 0 };
 let squash = 0, spinAngle = 0, spinVel = 0;
 
@@ -108,21 +118,29 @@ function interacted() { st.lastInteraction = now(); if (st.sleeping) wake(true);
 
 function settingsFps() {
   const q = S?.appearance?.quality || 'balanced';
-  return { saver: [20, 10, 5], balanced: [30, 15, 8], smooth: [60, 30, 12] }[q] || [30, 15, 8];
+  // [moving, idle, asleep, resting: idle with only the breathing going on]
+  return { saver: [20, 10, 5, 5], balanced: [30, 15, 8, 8], smooth: [60, 30, 12, 15] }[q] || [30, 15, 8, 8];
+}
+/** Idle and settled: the head has turned to where it looks, no blink, the ears are still. */
+function isResting(t) {
+  if (st.sign || st.ledge || st.sleeping || t < st.blinkUntil || t < earWiggleUntil || Math.abs(earSpring.v) > 0.02) return false;
+  for (const k of ['y', 'z', 'x']) if (Math.abs(lookCur[k] - st.look[k]) > 0.004) return false;
+  return true;
 }
 function isActive() {
   const t = now();
-  return st.held || st.falling || st.walking || st.action || st.sign || t < st.dizzyUntil || t < st.happyUntil || t < st.talkUntil ||
+  return st.held || st.falling || st.walking || st.action || (st.sign && t - st.sign.since < 4000) || t < st.dizzyUntil || t < st.happyUntil || t < st.talkUntil ||
     t < st.pettingUntil || t < st.yawnUntil || Math.abs(hop.v) > 0.01 || hop.y > 0.001 || squash > 0.01 || st.status !== 'idle' ||
     (live.length > 0 && !st.sleeping) || Object.values(W).some(w => w > 0.02 && w < 0.98);
 }
 
 function startAction(name, dur) {
+  if (['dance', 'jump', 'spin', 'stretch'].includes(name)) endLedge();
   st.action = { name, start: now(), dur };
   if (name === 'spin') { spinVel = TAU * 1.6; sounds.play('whoosh'); }
-  if (name === 'jump') { hop.v = 2.4; sounds.play('whoosh'); }
+  if (name === 'jump') { hopUp(2.4); sounds.play('whoosh'); }
   if (name === 'dance') { musicNotes(dur); }
-  if (name === 'eat') { setTimeout(() => sounds.play('munch'), 700); setTimeout(() => sounds.play('munch'), 1600); }
+  if (name === 'eat') st.eat = { bites: 0, lfT: 1, lf: 1, said: false, nextCrumb: 0, R: null, L: null };
 }
 
 function doAction(name) {
@@ -132,13 +150,17 @@ function doAction(name) {
     case 'dance': startAction('dance', 4200); break;
     case 'jump': startAction('jump', 900); break;
     case 'spin': startAction('spin', 1300); break;
-    case 'eat': startAction('eat', 3200); break;
+    case 'eat': startAction('eat', EAT.dur); break;
     case 'think': startAction('think', 2800); say('Hmm…', 2200); break;
     case 'stretch': startAction('stretch', 1800); break;
-    case 'celebrate': celebrate({ kind: 'done', text: 'Yaşasın!', title: '', sound: true }); break;
+    case 'celebrate': celebrate({ kind: 'done', text: 'Yaşasın!', title: '', sound: true, hold: 6000 }); break;   // a cheer, not a notice: puts the sign down by itself
     case 'sleep': goSleep(); break;
     case 'wake': wake(true); break;
     case 'walk': requestWalk(true); break;
+    case 'sit':
+      if (VP.ledge) sitOnLedge(rand(45000, 90000), true);
+      else api.invoke('pet:visit', true).then((ok) => { if (!ok) say(pick(['Burada oturacak bir kenar yok, beni bir pencerenin ya da panelin üstüne bırakır mısın? 🙂', 'Oturacak bir kenar bulamadım!']), 3200); });
+      break;
     default: break;
   }
 }
@@ -147,6 +169,20 @@ function happy(ms = 1200, jump = true) {
   st.happyUntil = Math.max(st.happyUntil, now() + ms);
   if (jump && hop.y < 0.01) hop.v = 1.5;
 }
+
+// Sit on the top edge of the bottom panel and dangle the legs over it for a while.
+function sitOnLedge(ms = rand(20000, 50000), chatty = false) {
+  if (!VP.ledge || st.held || st.falling || st.walking || st.sign) return false;
+  if (st.action && ['dance', 'jump', 'spin', 'stretch'].includes(st.action.name)) return false;
+  const t = now();
+  st.ledge = { since: t, until: t + ms, ph: 0, amp: 0.3, rate: 0.9, nextMood: t + rand(2500, 5000) };
+  const lines = VP.seat === 'window'
+    ? ['Buradan her şey görünüyor 🎵', 'Bu pencere tam oturmalık!', 'Sen çalış, ben buradan izlerim.', 'Hihi, ayaklarım havada!']
+    : ['Buradan manzara harika 🎵', 'Biraz ayak sallayayım…', 'Panel tam oturmalık!', 'Hihi, ayaklarım havada!'];
+  if (chatty || Math.random() < 0.3) setTimeout(() => { if (st.ledge && !st.sleeping) say(pick(lines), 2600); }, 900);
+  return true;
+}
+function endLedge() { st.ledge = null; }
 
 function goSleep() {
   if (st.sleeping || st.status !== 'idle' || st.sign) return;
@@ -157,6 +193,7 @@ function goSleep() {
 function wake(startled = false) {
   if (!st.sleeping) return;
   st.sleeping = false; st.lastInteraction = now();
+  if (st.ledge) st.ledge.until = Math.max(st.ledge.until, now() + 8000);
   if (startled) { hop.v = 1.8; sounds.play('pop'); mark('!'); }
 }
 
@@ -168,51 +205,121 @@ function requestWalk(explicit = false) {
   api.invoke('pet:walk', dir, rand(140, 520), explicit);
 }
 
-function celebrate({ kind = 'done', text = 'Bitti!', title = '', say: line = '', sound = true }) {
+// kind: done (own task) | agent (another AI finished) | error | reminder | approval | warn
+function celebrate({ kind = 'done', text = 'Bitti!', title = '', say: line = '', sound = true, hold }) {
   wake(false);
   if (st.walking) api.invoke('pet:stop-walk');
-  st.action = null;
-  const colors = { done: '#4a9b51', error: '#d94a5f', reminder: '#e08a1e', approval: '#5a7fdc' };
-  const emoji = { done: '', error: '', reminder: '', approval: '' }[kind];
-  signTex?.draw({ text, sub: title, color: colors[kind] || colors.done, emoji });
-  const hold = kind === 'approval' ? 10 * 60000 : kind === 'error' ? 3 * 60000 : 4 * 60000;
+  st.action = null; endLedge();
+  const colors = { done: '#4a9b51', agent: '#2f8f83', error: '#d94a5f', reminder: '#e08a1e', approval: '#5a7fdc', warn: '#e0702a' };
+  signTex?.draw({ text, sub: title, color: colors[kind] || colors.done, emoji: '' });
+  hold ??= kind === 'approval' ? 10 * 60000 : kind === 'error' ? 3 * 60000 : 4 * 60000;
   st.sign = { kind, since: now(), until: now() + hold };
-  if (kind === 'done' || kind === 'reminder') { happy(1800); setTimeout(() => { hop.v = 1.6; }, 520); }
+  if (kind === 'done' || kind === 'reminder' || kind === 'agent') { happy(1800); setTimeout(() => hopUp(1.6), 420); }
   if (kind === 'error') st.sadUntil = now() + 2500;
-  if (sound !== false) sounds.play(kind === 'done' ? 'taskDone' : kind === 'error' ? 'error' : kind === 'reminder' ? 'reminder' : 'approval');
+  if (kind === 'warn') { st.sadUntil = now() + 1600; mark('!'); }
+  const snd = { done: 'taskDone', agent: 'taskDone', error: 'error', reminder: 'reminder', approval: 'approval', warn: 'reminder' }[kind];
+  if (sound) sounds.play(typeof sound === 'string' ? sound : snd);
   if (kind === 'done') setTimeout(() => confetti(), 250);
+  if (kind === 'agent') setTimeout(() => confetti(16), 250);
   if (line) setTimeout(() => say(line, 9000), 900);
   needShape = true;
 }
+// Something the watchers noticed (main/watch): AI usage limits, another AI agent finishing,
+// system health, or just a word now and then. Small things never wake or interrupt the panda.
+function notice(m) {
+  const text = String(m.text || '');
+  const minor = m.level === 'info' || m.level === 'good';
+  if (minor && !m.force && (st.sleeping || st.held || st.sign || (m.chatter && st.status !== 'idle') || paused)) return;
+  if (st.sleeping) wake(m.level === 'crit');
+  const busy = !!st.sign || st.status !== 'idle' || st.held;   // keep its own task's sign/laptop
+  switch (m.level) {
+    case 'done':
+      if (m.style !== 'bubble' && m.sign && !busy) celebrate({ kind: ['error', 'approval'].includes(m.sign.kind) ? m.sign.kind : 'agent', text: m.sign.text, title: m.sign.sub, say: text, sound: !!m.sound, hold: 2 * 60000 });
+      else { happy(1500); hopUp(1.3); say(text, 9000); if (m.sound) sounds.play(m.sound); }
+      break;
+    case 'crit':
+      if (m.sign && !busy) celebrate({ kind: 'warn', text: m.sign.text, title: m.sign.sub, say: text, sound: m.sound || false, hold: 3 * 60000 });
+      else { mark('!'); st.sadUntil = now() + 1800; say(text, 10000); if (m.sound) sounds.play(m.sound); }
+      break;
+    case 'warn':
+      mark('!'); st.sadUntil = now() + 1200;
+      if (!st.action && st.status === 'idle' && !st.sign) startAction('think', 2600);
+      say(text, 10000); if (m.sound) sounds.play(m.sound);
+      break;
+    case 'good':
+      happy(1800); hopUp(1.4); say(text, 7000); if (m.sound) sounds.play(m.sound);
+      break;
+    default: {
+      say(text, 7000);
+      const g = Math.random();
+      if (g < 0.35) earWiggleUntil = now() + 700;
+      else if (g < 0.55 && !st.action && !st.ledge) startAction('wave', 1800);
+      else st.look = { y: rand(-0.25, 0.25), z: rand(-0.12, 0.12), x: -0.05 };
+      if (m.sound && !m.chatter) sounds.play(m.sound);
+    }
+  }
+  st.lastInteraction = now();
+}
+
 function dismissSign(openChat) {
   if (!st.sign) return;
   const kind = st.sign.kind;
   st.sign = null; needShape = true;
-  if (openChat && kind !== 'reminder') api.invoke('pet:open-chat');
+  if (openChat && !['reminder', 'agent', 'warn'].includes(kind)) api.invoke('pet:open-chat');
   happy(800, false);
 }
 
 // ---------------------------------------------------------------------------------------------
 // bubble & particles
 // ---------------------------------------------------------------------------------------------
-let bubbleVisible = false, bubbleTimer = null, particles = 0;
+let bubbleVisible = false, bubbleTimer = null, particles = 0, bubblePages = [], bubbleKey = '';
+let bubbleBox = { x: 0, y: 0, width: 0, height: 0 };   // where positionBubble() put it, unscaled
+// Long text is shown page by page (sentence chunks) instead of being cut off.
+function paginate(text, max = 120) {
+  const parts = text.replace(/\s+/g, ' ').match(/[^.!?…]+[.!?…]+["')\]]*\s*|[^.!?…]+$/g) || [text];
+  const pages = [];
+  for (let part of parts) {
+    part = part.trim(); if (!part) continue;
+    while (part.length > max) { // a very long sentence: break at a word boundary
+      let cut = part.lastIndexOf(' ', max); if (cut < max * 0.5) cut = max;
+      pages.push(part.slice(0, cut).trim() + '…'); part = part.slice(cut).trim();
+    }
+    const last = pages[pages.length - 1];
+    if (last && !last.endsWith('…') && last.length + part.length + 1 <= max) pages[pages.length - 1] = last + ' ' + part;
+    else pages.push(part);
+  }
+  if (pages.length > 4) { pages.length = 4; pages[3] = pages[3].replace(/[.!?…]*$/, '') + ' … (devamı sohbette)'; }
+  return pages;
+}
 function say(text, ms) {
   text = String(text || '').trim();
   if (!text) return;
+  const pages = paginate(text);
+  bubblePages = pages.slice(1);
+  showPage(pages[0], pages.length === 1 ? ms : undefined);
+}
+function showPage(text, ms) {
   const t = bubbleEl.querySelector('.text');
-  t.textContent = text.length > 220 ? text.slice(0, 218) + '…' : text;
-  bubbleEl.hidden = false; bubbleVisible = true;
+  t.textContent = text;
+  bubbleEl.hidden = false; bubbleVisible = true; inputDirty = true;
   bubbleEl.classList.remove('show'); void bubbleEl.offsetWidth; bubbleEl.classList.add('show');
-  const dur = ms ?? clamp(1800 + text.length * 55, 2500, 11000);
+  bubbleKey = ''; positionBubble();
+  const dur = ms ?? clamp(1500 + text.length * 55, 2400, 9000);
   clearTimeout(bubbleTimer);
-  bubbleTimer = setTimeout(() => { bubbleEl.hidden = true; bubbleVisible = false; needShape = true; }, dur);
+  bubbleTimer = setTimeout(() => {
+    if (bubblePages.length) { showPage(bubblePages.shift()); return; }
+    bubbleEl.hidden = true; bubbleVisible = false; needShape = true; inputDirty = true;
+  }, dur);
   if (S?.voice?.tts !== 'off') { const ms2 = sounds.babble(text); st.talkUntil = now() + Math.min(ms2, 4000); }
   needShape = true;
 }
 
 // DOM particles animated by our own frame loop (not CSS/WAAPI, which would tick at the
 // monitor's refresh rate and keep the CPU busy even while the panda sleeps at a few fps).
+// Two kinds: keyframed (z, hearts, notes...) and physical (confetti, crumbs: gravity, drag,
+// a bounce on the ground). pbox tracks where they are, for the window shape.
 const live = [];
+const pbox = { x0: 0, y0: 0, x1: 0, y1: 0 };
 const easeOut = (k) => 1 - (1 - k) * (1 - k);
 function particle(cls, text, frames, dur, { delay = 0, color } = {}) {
   const el = document.createElement('div');
@@ -222,24 +329,68 @@ function particle(cls, text, frames, dur, { delay = 0, color } = {}) {
   live.push({ el, frames: frames.map((f, i) => ({ s: 1, o: 1, r: 0, offset: i / (frames.length - 1), ...f })), t0: now() + delay, dur });
   return el;
 }
+function physParticle(cls, { x, y, vx, vy, g = 900, drag = 0.6, vr = 0, r = 0, life = 1400, delay = 0, color, flutter = 0, w, h, text }) {
+  const el = document.createElement('div');
+  el.className = `p ${cls}`; if (text) el.textContent = text;
+  if (color) el.style.background = color;
+  if (w) el.style.width = `${w}px`; if (h) el.style.height = `${h}px`;
+  el.style.opacity = '0';
+  fx.appendChild(el); particles++; needShape = true;
+  live.push({ el, phys: true, x, y, vx, vy, g, drag, vr, r, life, flutter, t0: now() + delay, last: now() + delay, seed: Math.random() * 10 });
+  return el;
+}
+function groundPx() { return L.y + L.h * (1 - GROUND / BODY_H); }
 function updateParticles() {
-  const t = now();
+  const t = now(), ground = groundPx();
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (let i = live.length - 1; i >= 0; i--) {
-    const p = live[i]; const k = (t - p.t0) / p.dur;
+    const p = live[i];
+    if (p.phys) {
+      const age = t - p.t0;
+      if (age < 0) continue;
+      if (age >= p.life) { p.el.remove(); live.splice(i, 1); particles--; if (!particles) needShape = true; continue; }
+      const dt = Math.min(0.05, (t - p.last) / 1000); p.last = t;
+      p.vy += p.g * dt; p.vx *= Math.exp(-p.drag * dt); p.vy *= Math.exp(-p.drag * 0.5 * dt);
+      p.x += (p.vx + (p.flutter ? Math.sin(age / 140 + p.seed) * p.flutter : 0)) * dt; p.y += p.vy * dt; p.r += p.vr * dt;
+      if (p.y > ground - 2 && p.vy > 0) { // land: small bounce, then rest and slide to a stop
+        p.y = ground - 2; p.vy = Math.abs(p.vy) > 120 ? -p.vy * 0.3 : 0; p.vx *= 0.55; p.vr *= 0.5;
+        if (p.vy === 0) p.g = 0;
+      }
+      const fade = Math.min(1, (p.life - age) / (p.life * 0.3));
+      p.el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) rotate(${p.r.toFixed(0)}deg)`;
+      p.el.style.opacity = fade.toFixed(3);
+      x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x + 12); y1 = Math.max(y1, p.y + 12);
+      continue;
+    }
+    const k = (t - p.t0) / p.dur;
     if (k < 0) continue;
     if (k >= 1) { p.el.remove(); live.splice(i, 1); particles--; if (!particles) needShape = true; continue; }
     const e = easeOut(k); const f = p.frames;
     let j = 0; while (j < f.length - 2 && e > f[j + 1].offset) j++;
     const a = f[j], b = f[j + 1], u = (e - a.offset) / Math.max(1e-6, b.offset - a.offset);
-    const L = (m) => a[m] + (b[m] - a[m]) * u;
-    p.el.style.transform = `translate(${L('x').toFixed(1)}px, ${L('y').toFixed(1)}px) scale(${L('s').toFixed(3)}) rotate(${L('r').toFixed(1)}deg)`;
-    p.el.style.opacity = L('o').toFixed(3);
+    const I = (m) => a[m] + (b[m] - a[m]) * u;
+    const px = I('x'), py = I('y');
+    p.el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) scale(${I('s').toFixed(3)}) rotate(${I('r').toFixed(1)}deg)`;
+    p.el.style.opacity = I('o').toFixed(3);
+    x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px + 26); y1 = Math.max(y1, py + 26);
+  }
+  if (stars.length) { const h = headTopPx(); x0 = Math.min(x0, h.x - 52); x1 = Math.max(x1, h.x + 40); y0 = Math.min(y0, h.y - 12); y1 = Math.max(y1, h.y + 24); }
+  if (x1 > x0) {
+    const grew = x0 < pbox.x0 - 8 || y0 < pbox.y0 - 8 || x1 > pbox.x1 + 8 || y1 > pbox.y1 + 8;
+    Object.assign(pbox, { x0, y0, x1, y1 });
+    if (grew) needShape = true; else if (Math.random() < 0.15) needShape = true; // shrink now and then
   }
 }
+function onBite(mouth) {
+  sounds.play('munch');
+  const mp = worldToPx(mouth);
+  crumbs(mp.x, mp.y + 4, st.eat.bites >= EAT.bites ? 12 : 8);
+  squash = Math.max(squash, 0.12);
+}
 function headTopPx() {
-  if (!N?.Head) return { x: window.innerWidth / 2, y: 60 };
+  if (!N?.Head) return { x: L.x + L.w / 2, y: L.y + 60 };
   const v = new THREE.Vector3(0, 0.42, 0.05); N.Head.localToWorld(v); v.project(camera);
-  return { x: (v.x + 1) / 2 * window.innerWidth, y: (1 - v.y) / 2 * window.innerHeight };
+  return { x: L.x + (v.x + 1) / 2 * L.w, y: L.y + (1 - v.y) / 2 * L.h };
 }
 function zzz() {
   const h = headTopPx(); const x = h.x + 18, y = h.y - 6;
@@ -264,11 +415,27 @@ function musicNotes(dur) {
   tick();
 }
 const CONFETTI = ['#f39ab2', '#ffcf4a', '#8eaaf0', '#5fb466', '#f0a23b', '#c59af3'];
-function confetti() {
-  const w = window.innerWidth, top = Math.max(10, headTopPx().y - 40);
-  for (let i = 0; i < 34; i++) {
-    const x = rand(10, w - 10), y = top + rand(-10, 30);
-    particle('confetti', '', [{ x, y, o: 1, r: 0 }, { x: x + rand(-40, 40), y: y + rand(160, 300), o: 0, r: rand(-540, 540) }], rand(1400, 2400), { delay: rand(0, 250), color: pick(CONFETTI) });
+function confetti(n = 40) {
+  const h = headTopPx();
+  for (let i = 0; i < n; i++) {
+    const a = rand(-Math.PI * 0.95, -Math.PI * 0.05), sp = rand(220, 520);
+    physParticle('confetti', {
+      x: h.x + rand(-20, 20), y: h.y - 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120,
+      g: 620, drag: 1.6, vr: rand(-720, 720), r: rand(0, 360), life: rand(1800, 2700), delay: rand(0, 160),
+      flutter: rand(20, 60), color: pick(CONFETTI), w: rand(5, 8), h: rand(8, 12),
+    });
+  }
+}
+// bamboo bits flying from the mouth while chewing
+const CRUMBS = ['#7cc46a', '#5fa653', '#a7d77f', '#c9e39a', '#8fbf5a'];
+function crumbs(x, y, n = 7) {
+  for (let i = 0; i < n; i++) {
+    const leaf = Math.random() < 0.3;
+    physParticle(leaf ? 'crumb leaf' : 'crumb', {
+      x: x + rand(-6, 6), y: y + rand(-3, 4), vx: rand(-150, 150), vy: rand(-170, -50),
+      g: 980, drag: 0.8, vr: rand(-500, 500), r: rand(0, 180), life: rand(1300, 2000),
+      color: pick(CRUMBS), w: leaf ? rand(7, 10) : rand(3, 5), h: leaf ? rand(3, 4) : rand(3, 5),
+    });
   }
 }
 const stars = [];
@@ -291,35 +458,145 @@ let needShape = true, lastShape = '', lastShapeAt = 0;
 const _v = new THREE.Vector3();
 function projectBox(box, obj) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  const w = window.innerWidth, h = window.innerHeight;
   for (let i = 0; i < 8; i++) {
     _v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z);
     obj.localToWorld(_v); _v.project(camera);
-    const px = (_v.x + 1) / 2 * w, py = (1 - _v.y) / 2 * h;
+    const px = L.x + (_v.x + 1) / 2 * L.w, py = L.y + (1 - _v.y) / 2 * L.h;
     x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
   }
   return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 }
-function signRectPx() { return N?.Sign?.visible && signBox ? projectBox(signBox, N.Sign) : null; }
+// The window shape clips drawing as well as clicks, so it must cover everything drawn this
+// frame. Every visible mesh in the scene (panda, night cap, accessories, props, ground shadow)
+// is projected with its current transform, so hops, dangling legs while dragged and raised
+// arms are never cut off.
+let shapeMeshes = null;
+function collectShapeMeshes() {
+  shapeMeshes = [];
+  scene.traverse(o => {
+    if (!o.isMesh || o.userData.isOutline) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    shapeMeshes.push(o);
+  });
+}
+function modelRectPx() {
+  if (!shapeMeshes) collectShapeMeshes();
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const o of shapeMeshes) {
+    if (!isShown(o)) continue;
+    const box = o.geometry.boundingBox;
+    for (let i = 0; i < 8; i++) {
+      _v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z);
+      _v.applyMatrix4(o.matrixWorld).project(camera);
+      const px = L.x + (_v.x + 1) / 2 * L.w, py = L.y + (1 - _v.y) / 2 * L.h;
+      if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+    }
+  }
+  if (x1 < x0) return projectBox(pandaBox, N.Panda);
+  // the 3D drawing can't leave the canvas
+  x0 = Math.max(x0, L.x); y0 = Math.max(y0, L.y); x1 = Math.min(x1, L.x + L.w); y1 = Math.min(y1, L.y + L.h);
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
 function updateShape(force) {
   if (!N) return;
+  if (HIT_MODE) { if (hitOn && !press && lastPtr) setHit(!!hitPanda(lastPtr.x, lastPtr.y)); return; }   // the panda walked away from a still pointer
   const t = now();
-  if (!force && (!needShape || t - lastShapeAt < 120)) return;
   const w = window.innerWidth, h = window.innerHeight;
   const rects = [];
-  const pr = projectBox(pandaBox, N.Panda);
+  // margin: the shape lands a frame or so after the drawing; a fast hop moves ~15 px a frame
+  const pr = modelRectPx(); pr.x -= 14; pr.y -= 18; pr.width += 28; pr.height += 30;
+  // going up: cover the whole rise to the top of the hop now, the shape lags a frame or two
+  const v = Math.max(hop.pending ? hop.pending.v : 0, hop.v);
+  if (v > 0) { const up = (v * v / 19.6) * (L.h / VIEW_H); pr.y -= up; pr.height += up; }
   rects.push(pr);
-  const sr = signRectPx(); if (sr) rects.push(sr);
-  if (bubbleVisible) { const b = bubbleEl.getBoundingClientRect(); rects.push({ x: b.x - 2, y: b.y - 2, width: b.width + 4, height: b.height + 14 }); }
-  if (particles > 0) rects.push({ x: 0, y: 0, width: w, height: pr.y + pr.height * 0.5 });
-  const clean = rects.map(r => ({ x: Math.max(0, Math.floor(r.x)), y: Math.max(0, Math.floor(r.y)), width: Math.ceil(Math.min(w, r.x + r.width) - Math.max(0, r.x)), height: Math.ceil(Math.min(h, r.y + r.height) - Math.max(0, r.y)) }))
-    .filter(r => r.width > 2 && r.height > 2);
-  const key = JSON.stringify(clean.map(r => [r.x >> 3, r.y >> 3, r.width >> 3, r.height >> 3]));
+  // the bubble's own box, plus the pop-in's overshoot (it grows to ~106% from its tail)
+  if (bubbleVisible) { const b = bubbleBox, ox = Math.ceil(b.width * 0.06), oy = Math.ceil(b.height * 0.06); rects.push({ x: b.x - 4 - ox, y: b.y - 4 - oy, width: b.width + 8 + 2 * ox, height: b.height + 16 + oy }); }
+  // window shapes clip drawing too: cover where particles fly
+  if (particles > 0 && pbox.x1 > pbox.x0) rects.push({ x: pbox.x0 - 16, y: pbox.y0 - 16, width: pbox.x1 - pbox.x0 + 32, height: pbox.y1 - pbox.y0 + 32 });
+  // snap outward to an 8 px grid: fewer updates, and the sent shape always contains the drawing
+  const clean = rects.map(r => {
+    const x = Math.max(0, Math.floor(r.x / 8) * 8), y = Math.max(0, Math.floor(r.y / 8) * 8);
+    const xe = Math.min(w, Math.ceil((r.x + r.width) / 8) * 8), ye = Math.min(h, Math.ceil((r.y + r.height) / 8) * 8);
+    return { x, y, width: xe - x, height: ye - y };
+  }).filter(r => r.width > 2 && r.height > 2);
+  // Grow at once (nothing is ever cut), shrink lazily: every 0.8 s let go of the room the last
+  // 0.8 s didn't use. A swaying dance or a bobbing sign settles on its range instead of
+  // reshaping the window (an X server round trip) nearly every frame.
+  if (force || !shapeHold || shapeHold.length !== clean.length) { shapeHold = clean; shapeRecent = clean; shapeWinAt = t; }
+  else {
+    shapeRecent = clean.map((r, i) => unionRect(r, shapeRecent[i]));
+    shapeHold = clean.map((r, i) => unionRect(r, shapeHold[i]));
+    if (t - shapeWinAt >= 800) {
+      const loose = shapeHold.some((m, i) => { const r = shapeRecent[i]; return r.x - m.x >= 16 || r.y - m.y >= 16 || m.x + m.width - r.x - r.width >= 16 || m.y + m.height - r.y - r.height >= 16; });
+      if (loose) shapeHold = shapeRecent;
+      shapeRecent = clean; shapeWinAt = t;
+    }
+  }
+  const key = JSON.stringify(shapeHold);
   needShape = false; lastShapeAt = t;
   if (key === lastShape && !force) return;
   lastShape = key;
-  api.invoke('pet:shape', clean);
+  api.invoke('pet:shape', shapeHold);
 }
+let shapeHold = null, shapeRecent = null, shapeWinAt = 0;
+
+// Linux/X11: the box above only bounds the drawing. Where clicks land is the drawing itself:
+// the pixels this frame actually covered (read back right after drawing), on a 4 px grid, one
+// cell wider all round, plus the speech bubble. Faint pixels (the ground shadow, soft edges)
+// don't count. Read a few times a second while the panda moves, now and then while it rests.
+let INPUT_MASK = false, inputPixels = null, inputAt = 0, inputKey = '', inputDirty = true;
+const CELL = 4;
+function updateInputMask(t) {
+  const wait = inputDirty ? 60 : isActive() ? 220 : 1500;
+  if (t - inputAt < wait || st.held) return;
+  inputAt = t; inputDirty = false;
+  const gl = renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+  if (!inputPixels || inputPixels.length !== W * H * 4) inputPixels = new Uint8Array(W * H * 4);
+  gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, inputPixels);
+  const k = W / L.w, cols = Math.ceil(L.w / CELL), rows = Math.ceil(L.h / CELL), on = new Uint8Array(cols * rows);
+  const step = Math.max(1, Math.floor(k * 2));               // every 2 css px
+  for (let y = 0; y < H; y += step) {
+    const row = Math.min(rows - 1, Math.floor((H - 1 - y) / k / CELL)), base = y * W * 4;
+    for (let x = 0; x < W; x += step) if (inputPixels[base + x * 4 + 3] > 110) on[row * cols + Math.min(cols - 1, Math.floor(x / k / CELL))] = 1;
+  }
+  // one cell wider all round: the outline's soft edge and a frame or two of movement
+  const grown = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (!on[r * cols + c]) continue;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const rr = r + dr, cc = c + dc; if (rr >= 0 && rr < rows && cc >= 0 && cc < cols) grown[rr * cols + cc] = 1;
+    }
+  }
+  // runs per row, merged downwards while a run repeats exactly
+  const rects = [], open = new Map();
+  for (let r = 0; r <= rows; r++) {
+    const runs = new Set();
+    if (r < rows) for (let c = 0; c < cols;) {
+      if (!grown[r * cols + c]) { c++; continue; }
+      const c0 = c; while (c < cols && grown[r * cols + c]) c++;
+      runs.add(`${c0},${c}`);
+    }
+    for (const [key, rect] of open) if (!runs.has(key)) { rects.push(rect); open.delete(key); } else rect[3] += CELL;
+    for (const key of runs) if (!open.has(key)) { const [c0, c1] = key.split(',').map(Number); open.set(key, [L.x + c0 * CELL, L.y + r * CELL, (c1 - c0) * CELL, CELL]); }
+  }
+  if (bubbleVisible) { const b = bubbleBox; rects.push([b.x, b.y, b.width, b.height + 10]); }
+  const key = rects.join(';');
+  if (key === inputKey) return;
+  inputKey = key;
+  api.invoke('pet:input', { rects, dpr: window.devicePixelRatio || 1 }).then((ok) => { if (ok === false) INPUT_MASK = false; }).catch(() => {});
+}
+
+// Windows and macOS have no window shapes: the window lets every click through and only gets
+// mouse moves (forwarded), so it asks to take clicks while the pointer is over the panda.
+let HIT_MODE = false, hitOn = false, lastPtr = null;
+function setHit(on) { if (on === hitOn) return; hitOn = on; api.invoke('pet:hit', on); }
+window.addEventListener('mousemove', (e) => {
+  if (!HIT_MODE) return;
+  lastPtr = { x: e.clientX, y: e.clientY };
+  if (!press) setHit(!!hitPanda(e.clientX, e.clientY));
+});
+document.addEventListener('mouseleave', () => { if (HIT_MODE && !press) { lastPtr = null; setHit(false); } });
+function unionRect(a, b) { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y }; }
 
 // ---------------------------------------------------------------------------------------------
 // animation
@@ -344,7 +621,7 @@ function animate(dt) {
     sleep: st.sleeping && !st.held ? 1 : 0,
     work: (st.status === 'working' || st.status === 'waiting') && !st.held && !signOn ? 1 : 0,
     sign: signOn && !st.held ? 1 : 0,
-    wave: act === 'wave' || (signOn && st.sign.kind !== 'error') ? 1 : 0,
+    wave: act === 'wave' || (signOn && st.sign.kind !== 'error' && (ms - st.sign.since < 3500 || hop.y > 0.02)) ? 1 : 0,
     dance: act === 'dance' ? 1 : 0,
     eat: act === 'eat' ? 1 : 0,
     think: act === 'think' || (st.status === 'waiting' && !signOn) ? 1 : 0,
@@ -352,10 +629,12 @@ function animate(dt) {
     dizzy: ms < st.dizzyUntil ? 1 : 0,
     happy: ms < st.happyUntil || ms < st.pettingUntil ? 1 : 0,
     sad: ms < st.sadUntil || (signOn && st.sign.kind === 'error') ? 1 : 0,
+    ledge: st.ledge && !st.held && !st.falling && !st.walking ? 1 : 0,
   };
-  for (const k in W) W[k] = damp(W[k], target[k], k === 'hold' ? 14 : 7, dt);
+  for (const k in W) W[k] = damp(W[k], target[k], k === 'hold' ? 14 : k === 'ledge' ? 4 : 7, dt);
 
   // ---- hop physics
+  if (hop.pending) { squash = Math.max(squash, 0.55); if (ms >= hop.pending.at) { hop.v = hop.pending.v; hop.pending = null; } }
   hop.v -= 9.8 * dt; hop.y += hop.v * dt;
   if (hop.y <= 0) { if (hop.v < -1.2) squash = Math.min(1, -hop.v * 0.12); hop.y = 0; hop.v = 0; }
   squash = damp(squash, 0, 10, dt);
@@ -381,6 +660,7 @@ function animate(dt) {
   p.legLx += W.walk * 0.5 * Math.sin(walkPh); p.legRx -= W.walk * 0.5 * Math.sin(walkPh);
   p.armLx += W.walk * 0.4 * Math.sin(walkPh + Math.PI); p.armRx -= W.walk * 0.4 * Math.sin(walkPh + Math.PI);
   p.bodyRz += W.walk * 0.07 * Math.sin(walkPh);
+  p.headRz -= W.walk * 0.045 * Math.sin(walkPh); p.headRx += W.walk * 0.035 * Math.sin(2 * walkPh);
   p.bodyRy += W.walk * 0.55 * st.walkDir;
 
   // held / falling: dangle, wiggle with velocity
@@ -388,6 +668,30 @@ function animate(dt) {
   holdSway = damp(holdSway, sway, 6, dt);
   p.bodyRz += W.hold * holdSway;
   p.legLx += W.hold * 0.25 * Math.sin(t * 7); p.legRx += W.hold * 0.25 * Math.sin(t * 7 + 2);
+
+  // ledge: legs hang over the panel's edge and swing, one forward while the other goes back;
+  // the rhythm drifts between lazy swings and happy kicks, and settles while dozing
+  if (W.ledge > 0.001) {
+    const lg = st.ledge;
+    if (lg) {
+      if (ms > lg.nextMood) {
+        lg.nextMood = ms + rand(2500, 6500);
+        const r = Math.random();
+        [lg.rateT, lg.ampT] = r < 0.2 ? [0, 0.04] : r < 0.75 ? [rand(0.7, 1.1), rand(0.2, 0.3)] : [rand(1.6, 2.1), rand(0.28, 0.36)];
+      }
+      lg.rate = damp(lg.rate, st.sleeping ? 0.3 : (lg.rateT ?? 0.9), 1.5, dt);
+      lg.amp = damp(lg.amp, st.sleeping ? 0.03 : (lg.ampT ?? 0.3), 1.5, dt);
+      lg.ph += dt * TAU * lg.rate;
+    }
+    const ph = lg?.ph ?? 0, amp = lg?.amp ?? 0.2, sw = Math.sin(ph);
+    // straight down is ~1.42; stay a bit forward of it so the feet clear thin panels
+    p.legLx += W.ledge * (1.0 + amp * sw); p.legRx += W.ledge * (1.0 - amp * sw);
+    p.bodyRx += W.ledge * (0.05 + 0.015 * Math.sin(ph * 2));          // lean in a touch, rock with the kicks
+    p.bodyRz += W.ledge * 0.02 * sw;
+    p.headRx += W.ledge * 0.06; p.headRz += W.ledge * 0.03 * Math.sin(ph * 0.5);
+    p.armLz += W.ledge * 0.22; p.armRz -= W.ledge * 0.22;             // paws on the edge beside the hips
+    p.armLx -= W.ledge * 0.08; p.armRx -= W.ledge * 0.08;
+  }
 
   // sleep: droop
   p.headRx += W.sleep * 0.34; p.headRz += W.sleep * 0.14; p.bodyRx += W.sleep * 0.08;
@@ -397,11 +701,10 @@ function animate(dt) {
   const type = Math.sin(t * TAU * 5.5);
   p.headRx += W.work * 0.2;
 
-  // sign: held in front of the chest with both paws, bobbing
-  const signBob = Math.sin(t * TAU * 1.4);
-  p.armLx -= W.sign * (0.3 + 0.08 * signBob); p.armRx -= W.sign * (0.3 + 0.08 * signBob);
+  // sign: raised by its pole in the right paw (the arm is posed below), pumped gently
+  const signBob = Math.sin(t * TAU * 0.9);
   const waveOsc = Math.sin(t * TAU * 2.1);
-  p.headRz += W.wave * 0.1 * waveOsc + W.sign * 0.06 * Math.sin(t * TAU * 0.7);
+  p.headRz += W.wave * 0.1 * waveOsc + W.sign * 0.05 * Math.sin(t * TAU * 0.5);
 
   // dance
   const dph = t * TAU * 1.6;
@@ -409,8 +712,15 @@ function animate(dt) {
   p.lift += W.dance * 0.05 * Math.abs(Math.sin(dph));
   p.headRz -= W.dance * 0.18 * Math.sin(dph);
 
-  // eat bamboo: paw to mouth, munch
-  p.headRx += W.eat * (0.06 * Math.sin(t * TAU * 3.5) - 0.05);
+  // eat bamboo: lean in to bite, chew, settle back when done
+  const eatEl = act === 'eat' && st.eat ? ms - st.action.start : -1;
+  const ep = eatEl >= 0 ? eatPlan(eatEl) : null;
+  const chewing = ep?.phase === 'chew', chewOsc = Math.sin(t * TAU * 4.5);
+  if (ep) {
+    p.headRx += W.eat * (0.3 * ep.c + (chewing ? 0.035 * chewOsc : 0) - (ep.phase === 'finish' ? 0.06 : 0));
+    p.headRz += W.eat * (chewing ? 0.04 * Math.sin(t * TAU * 1.1) : 0);
+    p.bodyRx += W.eat * 0.05 * ep.c;
+  }
 
   // think: paw on chin, head tilt
   p.headRz += W.think * 0.2; p.headRx -= W.think * 0.12;
@@ -444,31 +754,63 @@ function animate(dt) {
   const L = { x: arms.L.rest.x + p.armLx, y: arms.L.rest.y, z: arms.L.rest.z + p.armLz };
   mixPose(R, { x: -1.2 - 0.1 * type2, y: 0, z: 0.28 }, W.work); mixPose(L, { x: -1.2 + 0.1 * type2, y: 0, z: -0.28 }, W.work);
   mixPose(R, { x: 0.1, y: 0, z: -1.25 - 0.15 * sway9 }, W.hold); mixPose(L, { x: 0.1, y: 0, z: 1.25 + 0.15 * Math.sin(t * 9 + 1) }, W.hold);
-  mixPose(R, { x: -1.95, y: 0, z: 0.62 }, W.eat);
+  if (W.eat > 0.01 && N.Bamboo && (N.Mouth_Open || N.Mouth_Smile)) {
+    if (ep) {
+      N.Panda.updateMatrixWorld(true);
+      (N.Mouth_Open || N.Mouth_Smile).getWorldPosition(_m); _m.z -= 0.012; _m.y -= 0.004;
+      const e = st.eat;
+      if (ep.bite > e.bites) { e.bites = ep.bite; e.lfT = e.bites >= EAT.bites ? 0 : 1 - e.bites * 0.3; onBite(_m); }
+      e.lf = damp(e.lf, e.lfT, 16, dt);
+      const len = bambooTop * bambooScale * e.lf;
+      _tr.set(0.03, -0.1, 0.07).add(_m);                            // resting spot below the mouth
+      if (ep.phase === 'reach') _tp.copy(_m).add(_gp.set(0.09, -0.26, 0.12)).lerp(_tr, ep.k);
+      else _tp.copy(_tr).lerp(_m, ep.c);                              // top of the stalk
+      if (chewing) _tp.y += 0.006 * chewOsc;
+      e.top = _tp.clone(); e.len = len; e.grow = ep.phase === 'reach' ? ep.k : 1;
+      _gp.copy(_tp).addScaledVector(EAT_AXIS, -len);                // grip (bamboo pivot)
+      e.grip = _gp.clone();
+      if (ep.phase === 'finish') {                                    // pat the full belly
+        const pat = 0.018 * Math.sin(t * TAU * 3), y0 = N.Panda.position.y + 0.21;
+        e.R = aimArm(N.Arm_R, _ik.set(-0.06, y0 + pat, 0.34)); e.L = aimArm(N.Arm_L, _ik.set(0.06, y0 - pat, 0.34));
+        if (!e.said && ep.k > 0.2) { e.said = true; heart(); setTimeout(heart, 250); say(pick(['Mmm, nefis!', 'Çıtır çıtır! 🎋', 'Oh be, doydum!', 'Bambu gibisi yok!']), 2200); sounds.play('giggle'); }
+      } else {
+        const lowR = _ik.copy(_gp).addScaledVector(EAT_AXIS, Math.min(len * 0.55, 0.12)); lowR.x -= 0.03; lowR.z += 0.03;
+        e.R = aimArm(N.Arm_R, lowR);
+        const lowL = _ik.copy(_gp).addScaledVector(EAT_AXIS, -0.02); lowL.x += 0.035; lowL.z += 0.02;
+        e.L = aimArm(N.Arm_L, lowL);
+      }
+      if (chewing && ms > e.nextCrumb) { e.nextCrumb = ms + rand(220, 420); if (Math.random() < 0.45) { const mp = worldToPx(_m); crumbs(mp.x, mp.y + 4, 1 + (Math.random() < 0.3 ? 1 : 0)); } }
+    }
+    if (st.eat?.R) { mixPose(R, st.eat.R, W.eat); mixPose(L, st.eat.L, W.eat); }
+  }
   mixPose(R, { x: -1.75, y: 0, z: 0.75 }, W.think);
   mixPose(R, { x: 0.1, y: 0, z: -2.9 }, W.stretch); mixPose(L, { x: 0.1, y: 0, z: 2.9 }, W.stretch);
   mixPose(R, { x: 0.2, y: 0, z: -(1.5 + 0.6 * Math.sin(dph + Math.PI)) }, W.dance); mixPose(L, { x: 0.2, y: 0, z: 1.5 + 0.6 * Math.sin(dph) }, W.dance);
-  mixPose(L, { x: 0.25, y: 0, z: 2.3 + 0.38 * waveOsc }, W.wave * (1 - W.sign));
+  mixPose(L, { x: 0.25, y: 0, z: 2.3 + 0.38 * waveOsc }, W.wave);
+  mixPose(R, { x: SIGN_ARM.x, y: SIGN_ARM.y, z: SIGN_ARM.z + 0.06 * signBob }, W.sign);
   applyArm(N.Arm_R, arms.R, R); applyArm(N.Arm_L, arms.L, L);
   setRot(N.Leg_L, p.legLx, 0, 0); setRot(N.Leg_R, p.legRx, 0, 0);
-  setRot(N.Ear_L, 0, 0, p.earL); setRot(N.Ear_R, 0, 0, p.earR);
+  // ears lag behind vertical motion (secondary motion)
+  const earT = clamp(hop.v * 0.09, -0.3, 0.3) + W.walk * 0.05 * Math.sin(2 * walkPh) + (st.held ? 0.12 * Math.sin(t * 7) : 0);
+  earSpring.v += ((earT - earSpring.x) * 140 - earSpring.v * 10) * dt; earSpring.x += earSpring.v * dt;
+  setRot(N.Ear_L, earSpring.x, 0, p.earL); setRot(N.Ear_R, earSpring.x, 0, p.earR);
   if (N.Tail) setRot(N.Tail, 0, 0, 0.25 * Math.sin(t * 2) * (1 - W.sleep));
 
   // ---- face
   const dizzy = W.dizzy > 0.5, sleeping = W.sleep > 0.5;
-  const happyEyes = W.happy > 0.5 || (signOn && st.sign.kind === 'done' && ms - st.sign.since < 2500) || W.dance > 0.5 || W.eat > 0.5;
+  const happyEyes = W.happy > 0.5 || (signOn && st.sign.kind === 'done' && ms - st.sign.since < 2500) || W.dance > 0.5 || (W.eat > 0.5 && (chewing || ep?.phase === 'finish'));
   const closed = !dizzy && (sleeping || ms < st.blinkUntil || W.sad > 0.5 || ms < st.yawnUntil - 400);
   setVis('Eyes_Dizzy', dizzy);
   setVis('Eyes_Closed', closed);
   setVis('Eyes_Happy', !dizzy && !closed && happyEyes);
   setVis('Eyes_Open', !dizzy && !closed && !happyEyes);
   const talking = ms < st.talkUntil && Math.sin(t * TAU * 6) > -0.1;
-  const mouthOpen = talking || ms < st.yawnUntil || W.hold > 0.5 || (W.eat > 0.5 && Math.sin(t * TAU * 3.5) > 0) || (W.happy > 0.5 && ms < st.happyUntil) || W.dance > 0.5;
+  const mouthOpen = talking || ms < st.yawnUntil || W.hold > 0.5 || (W.eat > 0.5 && ep && ((ep.phase === 'approach' && ep.c > 0.35 && ep.c < 0.97) || (chewing && chewOsc > 0.1))) || (W.happy > 0.5 && ms < st.happyUntil) || W.dance > 0.5;
   setVis('Mouth_Open', mouthOpen); setVis('Mouth_Smile', !mouthOpen);
-  if (N.Mouth_Open && mouthOpen) { const k = ms < st.yawnUntil ? 1.6 : talking ? 0.7 + 0.4 * Math.abs(Math.sin(t * TAU * 6)) : 1; N.Mouth_Open.scale.set(1, k, 1); }
+  if (N.Mouth_Open && mouthOpen) { const k = ms < st.yawnUntil ? 1.6 : talking ? 0.7 + 0.4 * Math.abs(Math.sin(t * TAU * 6)) : 1; N.Mouth_Open.scale.set(1, W.eat > 0.5 && chewing ? 0.55 : W.eat > 0.5 && ep ? 1.15 : k, 1); }
   const blushOn = S?.appearance?.blush !== false;
   setVis('Blush_L', blushOn); setVis('Blush_R', blushOn);
-  if (blushOn && N.Blush_L) { const b = 1 + 0.25 * W.happy; N.Blush_L.scale.setScalar(b); N.Blush_R.scale.setScalar(b); }
+  if (blushOn && N.Blush_L) { const b = 1 + 0.25 * W.happy + (chewing ? 0.18 + 0.08 * Math.abs(chewOsc) : 0); N.Blush_L.scale.setScalar(b); N.Blush_R.scale.setScalar(b); }
   setVis('NightCap', W.sleep > 0.35);
 
   // ---- props follow the paws
@@ -480,24 +822,35 @@ function animate(dt) {
   }
   const socket = N.Hand_R_Socket;
   setVis('Sign', W.sign > 0.3);
-  if (N.Sign?.visible) {
-    // board centred in front of the chest, held by both paws
-    const k = Math.min(1, W.sign * 1.3);
-    N.Sign.rotation.set(0, 0, 0.05 * Math.sin(t * TAU * 0.7));
+  if (N.Sign?.visible && SIGN.ok) {
+    // the pole's grip sits in the right paw; the board grows in on top of it, leans out at a
+    // slant and sways about the paw. The pole keeps its world length while the board grows.
+    const k = Math.min(1, W.sign * 1.3) * SIGN.scale;
+    N.Sign.rotation.set(0, 0, SIGN.tilt + 0.03 * Math.sin(t * TAU * 0.5));
     N.Sign.scale.setScalar(k);
-    _w.copy(signCenter).multiplyScalar(k).applyEuler(N.Sign.rotation);
-    N.Sign.position.set(0, N.Panda.position.y + signHoldY + 0.02 * signBob, signHoldZ).sub(_w);
+    const grip = SIGN.stubBottom - SIGN.pole / k;
+    if (signPole) {
+      const top = SIGN.stubBottom + 0.02, bottom = grip - 0.05 / k;
+      signPole.scale.set(1, top - bottom, 1); signPole.position.set(SIGN.x, (top + bottom) / 2, SIGN.z);
+    }
+    N.Hand_R_Socket.getWorldPosition(_w); N.Props.worldToLocal(_w);
+    _sv.set(SIGN.x, grip, SIGN.z).multiplyScalar(k).applyEuler(N.Sign.rotation);
+    N.Sign.position.copy(_w).sub(_sv);
   }
-  setVis('Bamboo', W.eat > 0.3);
-  if (N.Bamboo?.visible && socket) {
-    socket.getWorldPosition(_w); N.Props.worldToLocal(_w);
-    N.Bamboo.position.copy(_w); N.Bamboo.rotation.set(-0.25, 0, 0.6 + 0.08 * Math.sin(t * 2));
+  const bam = st.eat;
+  setVis('Bamboo', W.eat > 0.3 && !!bam?.grip && bam.lf > 0.04);
+  if (N.Bamboo?.visible) {
+    // stalk from the grip toward the mouth; bites shorten it from the top
+    _w.copy(bam.grip); N.Props.worldToLocal(_w); N.Bamboo.position.copy(_w);
+    N.Bamboo.quaternion.setFromUnitVectors(_up, EAT_AXIS);
+    const sc = bambooScale * bam.grow;
+    N.Bamboo.scale.set(sc * 1.55, sc * bam.lf, sc * 1.55); // a bit chunkier than the model so it reads at this size
   }
   if (shadow) {
     const air = p.lift + (st.held ? 0.4 : 0);
     shadow.visible = !st.held && !st.falling;
-    shadow.scale.setScalar(clamp(1 - air * 0.8, 0.4, 1));
-    shadow.material.opacity = clamp(1 - air, 0.3, 1);
+    shadow.scale.setScalar(clamp(1 - air * 0.8, 0.4, 1) * (1 - W.ledge * 0.3));
+    shadow.material.opacity = clamp(1 - air, 0.3, 1) * (1 - W.ledge * 0.45);
   }
 
   updateStars(dizzy, t);
@@ -505,10 +858,53 @@ function animate(dt) {
 const lookCur = { y: 0, z: 0, x: 0 };
 const DOWN = new THREE.Vector3(0, -1, 0);
 const arms = { L: { rest: { x: 0, y: 0, z: 0 }, align: new THREE.Quaternion() }, R: { rest: { x: 0, y: 0, z: 0 }, align: new THREE.Quaternion() } };
-let standLift = 0.08, signCenter = new THREE.Vector3(0, 0.25, 0), signHoldY = 0.27, signHoldZ = 0.34;
+let standLift = 0.08;
+// The sign is a picket sign: the wood stub under the board is extended by a pole down to the
+// right paw, raised beside the head (screen left; a night cap droops to the other side).
+// The sign is held up and out at a slant beside the head, not straight up over it: the paw at
+// about cheek height, the pole leaning out by `tilt` radians, `pole` of it below the board.
+const SIGN_ARM = { x: 0.15, y: 0, z: -2.4 };
+const SIGN = { ok: false, scale: 0.72, tilt: 0.45, x: 0, z: 0, r: 0.012, stubBottom: 0, top: 0.3, pole: 0.3 };
+let signPole = null;
+const _sv = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _e = new THREE.Euler();
 function mixPose(a, b, w) { if (w <= 0.001) return; a.x += (b.x - a.x) * w; a.y += (b.y - a.y) * w; a.z += (b.z - a.z) * w; }
 function applyArm(arm, info, e) { if (!arm) return; _e.set(e.x, e.y, e.z, 'XYZ'); arm.quaternion.setFromEuler(_e).multiply(info.align); }
+
+// A paw reaching for a point: the canonical arm angles (see applyArm) that point the arm at a
+// world position. The arm is rigid, so a point out of reach is pointed at, not touched.
+const _ik = new THREE.Vector3(), _ikq = new THREE.Quaternion(), _ike = new THREE.Euler();
+function aimArm(arm, world) {
+  _ik.copy(world); arm.parent.worldToLocal(_ik); _ik.sub(arm.position).normalize();
+  _ike.setFromQuaternion(_ikq.setFromUnitVectors(DOWN, _ik), 'XYZ');
+  return { x: _ike.x, y: _ike.y, z: _ike.z };
+}
+function worldToPx(v) { _ik.copy(v).project(camera); return { x: L.x + (_ik.x + 1) / 2 * L.w, y: L.y + (1 - _ik.y) / 2 * L.h }; }
+
+// Hops start with a short crouch (anticipation) unless it is a startle.
+function hopUp(v, crouchMs = 110) {
+  if (hop.y > 0.01 || hop.pending) return;
+  hop.pending = { v, at: now() + crouchMs };
+}
+
+// Eating bamboo: reach for it, then a few bites (bring it to the mouth, bite, crumbs fly,
+// it gets shorter, chew), then a satisfied belly pat. Times in ms since the action started.
+const EAT = { reach: 650, cycle: 1650, bites: 3, approach: 480, back: 320, finish: 1500 };
+EAT.dur = EAT.reach + EAT.cycle * EAT.bites + EAT.finish;
+const smooth01 = (k) => k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k);
+function eatPlan(el) {
+  if (el < EAT.reach) return { phase: 'reach', k: smooth01(el / EAT.reach), c: 0, bite: 0 };
+  const e2 = el - EAT.reach, i = Math.floor(e2 / EAT.cycle);
+  if (i >= EAT.bites) return { phase: 'finish', k: smooth01((e2 - EAT.bites * EAT.cycle) / 450), c: 0, bite: EAT.bites };
+  const u = e2 - i * EAT.cycle;
+  if (u < EAT.approach) return { phase: 'approach', c: smooth01(u / EAT.approach), bite: i };
+  if (u < EAT.approach + EAT.back) return { phase: 'back', c: 1 - smooth01((u - EAT.approach) / EAT.back), bite: i + 1 };
+  return { phase: 'chew', c: 0, bite: i + 1 };
+}
+let bambooTop = 0.46, bambooScale = 0.56;
+const EAT_AXIS = new THREE.Vector3(-0.3, 1, -0.22).normalize(); // grip -> mouth: up, to the panda's right, back
+const _m = new THREE.Vector3(), _tp = new THREE.Vector3(), _tr = new THREE.Vector3(), _gp = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+const earSpring = { x: 0, v: 0 };
 
 /** Measure the model: arm rest directions, how far the legs reach, where to hold the sign. */
 function calibrate() {
@@ -529,15 +925,46 @@ function calibrate() {
     const pivotY = N.Leg_L.getWorldPosition(new THREE.Vector3()).y - N.Panda.position.y;
     standLift = Math.max(0.03, Math.min(0.3, reach * 0.92 - pivotY));
   }
-  if (N.Sign_FaceMesh && N.Sign) {
-    const g = N.Sign_FaceMesh.geometry; g.computeBoundingBox();
-    const toSign = new THREE.Matrix4().copy(N.Sign.matrixWorld).invert().multiply(N.Sign_FaceMesh.matrixWorld);
-    signCenter = g.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(toSign);
-    const fh = g.boundingBox.max.y - g.boundingBox.min.y;
-    // in front of the paws/legs, bottom edge just above the feet
-    let front = 0.3; if (N.Leg_L) { const b = new THREE.Box3().setFromObject(N.Leg_L); front = b.max.z; }
-    signHoldZ = front + 0.04; signHoldY = Math.max(0.2, fh / 2 + 0.07);
+  if (N.Bamboo) {
+    // top of the stalk above its pivot, in the bamboo's own space: scale it so ~0.26 sticks
+    // out above the grip (the paws can reach that far below the mouth)
+    const inv = new THREE.Matrix4().copy(N.Bamboo.matrixWorld).invert(); let top = 0;
+    N.Bamboo.traverse(o => { if (!o.isMesh || o.userData.isOutline) return; o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).applyMatrix4(inv); top = Math.max(top, b.max.y); });
+    if (top > 0.05) { bambooTop = top; bambooScale = 0.26 / top; }
   }
+  if (N.Sign && N.Hand_R_Socket && N.Arm_R) calibrateSign();
+}
+function calibrateSign() {
+  // in the sign's own space: the face, the board's top, and the thin stub of wood under the board
+  N.Sign.updateWorldMatrix(true, true);
+  const inv = new THREE.Matrix4().copy(N.Sign.matrixWorld).invert(), v = new THREE.Vector3();
+  const verts = (o, fn) => { const m = inv.clone().multiply(o.matrixWorld), pos = o.geometry.attributes.position; for (let i = 0; i < pos.count; i++) fn(v.fromBufferAttribute(pos, i).applyMatrix4(m)); };
+  const face = { x0: Infinity, x1: -Infinity, y0: Infinity };
+  if (N.Sign_FaceMesh) verts(N.Sign_FaceMesh, (p) => { face.x0 = Math.min(face.x0, p.x); face.x1 = Math.max(face.x1, p.x); face.y0 = Math.min(face.y0, p.y); });
+  const stub = { n: 0, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, y0: Infinity };
+  let top = -Infinity;
+  N.Sign.traverse(o => {
+    if (!o.isMesh || o.userData.isOutline || o === N.Sign_FaceMesh) return;
+    verts(o, (p) => {
+      top = Math.max(top, p.y);
+      if (p.y < face.y0 - 0.02) { stub.n++; stub.x0 = Math.min(stub.x0, p.x); stub.x1 = Math.max(stub.x1, p.x); stub.z0 = Math.min(stub.z0, p.z); stub.z1 = Math.max(stub.z1, p.z); stub.y0 = Math.min(stub.y0, p.y); }
+    });
+  });
+  if (!Number.isFinite(face.y0) || !Number.isFinite(top)) return;
+  if (stub.n) Object.assign(SIGN, { x: (stub.x0 + stub.x1) / 2, z: (stub.z0 + stub.z1) / 2, r: clamp((stub.x1 - stub.x0) / 2, 0.006, 0.014), stubBottom: stub.y0 });
+  else Object.assign(SIGN, { x: (face.x0 + face.x1) / 2, z: 0, stubBottom: face.y0 });
+  SIGN.top = top;
+  SIGN.ok = true;
+}
+function addSignPole() {
+  if (!SIGN.ok || signPole) return;
+  let wood = null; N.Sign.traverse(o => { if (!wood && o.isMesh && !o.userData.isOutline && o !== N.Sign_FaceMesh) wood = o.material; });
+  signPole = new THREE.Mesh(new THREE.CylinderGeometry(SIGN.r * 0.9, SIGN.r, 1, 10), wood);
+  signPole.name = 'Sign_Pole';
+  if (outlineMat) { const hull = new THREE.Mesh(signPole.geometry, outlineMat); hull.name = 'Sign_Pole__outline'; hull.userData.isOutline = true; hull.raycast = () => {}; signPole.add(hull); }
+  N.Sign.add(signPole);
+  signPole.geometry.computeBoundingBox();
+  shapeMeshes = null;
 }
 let holdSway = 0, earWiggleUntil = 0;
 
@@ -563,20 +990,30 @@ function lifeTick() {
   // sign: wave it again now and then, put it down eventually
   if (st.sign) {
     if (ms > st.sign.until) dismissSign(false);
-    else if (Math.random() < 0.04 && st.sign.kind !== 'error') hop.v = Math.max(hop.v, 1.2);
+    else if (Math.random() < 0.04 && st.sign.kind !== 'error' && hop.y < 0.01) hopUp(1.2);
+    return;
+  }
+  if (st.ledge) {
+    if (ms > st.ledge.until || !VP.ledge) endLedge();
     return;
   }
   if (st.status !== 'idle' || st.action || st.walking) return;
   const k = activityScale();
+  // been up on a window for a while: jump back down
+  if (VP.seat === 'window' && ms > st.seatLeaveAt) { st.seatLeaveAt = ms + 20000; api.invoke('pet:hop-down'); return; }
   if (b.wander && ms > st.nextWander) { st.nextWander = ms + rand(30000, 80000) * k; requestWalk(false); return; }
   if (ms > st.nextIdle) {
     st.nextIdle = ms + rand(25000, 60000) * k;
     const options = ['wave', 'eat', 'stretch', 'ears', 'look', 'hop'];
+    if (VP.ledge) options.push('ledge', 'ledge');
+    if (VP.seat !== 'window' && ms > st.nextVisit && S?.behavior?.windowSeats !== false && S?.behavior?.windowVisits !== false) options.push('visit');
     if (S?.behavior?.activity === 'playful') options.push('dance', 'spin', 'jump');
     const a = pick(options);
     if (a === 'ears') { earWiggleUntil = ms + 700; }
     else if (a === 'look') { st.look = { y: rand(-0.5, 0.5), z: rand(-0.2, 0.2), x: -0.1 }; }
-    else if (a === 'hop') { hop.v = 1.4; }
+    else if (a === 'hop') { hopUp(1.4); }
+    else if (a === 'ledge') { sitOnLedge(); }
+    else if (a === 'visit') { st.nextVisit = ms + rand(240000, 540000) * k; api.invoke('pet:visit', false); }
     else if (a === 'stretch') { startAction('stretch', 1600); st.yawnUntil = ms + 1400; sounds.play('yawn'); }
     else doAction(a);
   }
@@ -589,7 +1026,7 @@ const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 function hitPanda(cx, cy) {
   if (!N) return null;
-  ndc.set(cx / window.innerWidth * 2 - 1, -(cy / window.innerHeight) * 2 + 1);
+  ndc.set((cx - L.x) / L.w * 2 - 1, -((cy - L.y) / L.h) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
   const targets = [N.Panda]; if (N.Sign?.visible) targets.push(N.Sign);
   const hits = raycaster.intersectObjects(targets, true).filter(h => !h.object.userData.isOutline && isShown(h.object));
@@ -624,7 +1061,7 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (press && (e.buttons & 1)) {
     if (!press.dragging && Math.hypot(e.screenX - press.sx, e.screenY - press.sy) > 5) {
-      press.dragging = true; st.held = true; st.falling = false;
+      press.dragging = true; st.held = true; st.falling = false; endLedge();
       if (st.walking) api.invoke('pet:stop-walk');
       api.invoke('pet:drag-start', press.cx, press.cy);
       canvas.classList.add('dragging');
@@ -693,7 +1130,7 @@ function release(e) {
 }
 canvas.addEventListener('pointerup', release);
 canvas.addEventListener('pointercancel', release);
-canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); if (hitPanda(e.clientX, e.clientY)) { interacted(); api.invoke('pet:menu'); } });
+canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); if (hitPanda(e.clientX, e.clientY)) { interacted(); api.invoke('pet:menu', { x: e.screenX, y: e.screenY }); } });
 canvas.addEventListener('dblclick', (e) => { if (hitPanda(e.clientX, e.clientY)) api.invoke('pet:open-chat'); });
 canvas.addEventListener('pointerleave', () => { canvas.classList.remove('over'); pet.over = false; });
 
@@ -724,7 +1161,7 @@ api.on('pet:command', (m) => {
     }
     case 'status': {
       const prev = st.status; st.status = m.status;
-      if (m.status !== 'idle') { wake(false); if (st.walking) api.invoke('pet:stop-walk'); }
+      if (m.status !== 'idle') { wake(false); endLedge(); if (st.walking) api.invoke('pet:stop-walk'); }
       if (m.status === 'waiting' && prev !== 'waiting') mark('?');
       st.lastInteraction = now();
       break;
@@ -735,15 +1172,32 @@ api.on('pet:command', (m) => {
     case 'sound': sounds.play(m.name, { force: !!m.force }); break;
     case 'action': doAction(m.action); break;
     case 'say': say(m.text); break;
+    case 'notice': notice(m); break;
     case 'make-icon': makeIcon(); break;
   }
 });
 api.on('pet:event', (m) => {
+  if (m.type === 'viewport') {
+    if (m.seat === 'window' && VP.seat !== 'window') st.seatLeaveAt = now() + rand(70000, 160000) * activityScale();
+    Object.assign(VP, { l: m.l, t: m.t, r: m.r, b: m.b, ledge: !!m.ledge, seat: m.seat || null });
+    if (bubbleVisible) positionBubble();
+    return;
+  }
+  if (m.type === 'leap') {
+    // jumping onto (or off) a window: crouch, fly with the legs dangling, land
+    if (m.on) { endLedge(); st.action = null; squash = Math.max(squash, 0.7); if (m.dir) st.walkDir = m.dir; sounds.play('whoosh'); }
+    st.falling = !!m.on;
+    return;
+  }
   if (m.type === 'walk') {
     st.walking = !!m.walking; if (m.dir) st.walkDir = m.dir;
+    if (st.walking) endLedge();
   } else if (m.type === 'land') {
     st.falling = false;
     if (m.hard) { squash = 1; sounds.play('land'); }
+    // landed on a window's edge or dropped onto the panel: plop down on the edge (on a window
+    // most of the time, that is what it went up there for)
+    if (VP.ledge && !st.sleeping && !st.sign && st.status === 'idle' && Math.random() < (m.seat ? 0.8 : 0.35)) setTimeout(() => { if (!st.held && !st.walking && !st.action && !st.falling) sitOnLedge(); }, m.hard ? 900 : 600);
   }
 });
 api.on('settings:changed', (s) => applySettings(s));
@@ -791,29 +1245,56 @@ function frame() {
   if (live.length) updateParticles();
   if (bubbleVisible) positionBubble();
   updateShape(false);
+  if (INPUT_MASK) updateInputMask(t);
   frames++;
   schedule();
 }
 function schedule() {
   if (paused) return;
-  const [active, idle, sleep] = settingsFps();
-  const fps = isActive() ? active : st.sleeping ? sleep : idle;
+  const [active, idle, sleep, rest] = settingsFps();
+  // dangling legs swing slowly: between the idle and the active rate is smooth enough
+  const t = now(), resting = !isActive() && isResting(t);
+  const fps = resting ? rest : isActive() ? active : st.sleeping ? sleep : st.ledge ? Math.round((active + idle) / 2) : idle;
+  let wait = 1000 / fps - 4;
+  // resting, only breathing shows: few frames, but one right when the next blink or glance is due
+  if (resting) wait = Math.max(12, Math.min(wait, st.nextBlink - t, st.nextLook - t));
   clearTimeout(loopTimer);
-  loopTimer = setTimeout(() => requestAnimationFrame(frame), Math.max(0, 1000 / fps - 4));
+  loopTimer = setTimeout(() => requestAnimationFrame(frame), Math.max(0, wait));
+}
+function bubbleAnchorPx() {
+  const h = headTopPx();
+  if (N?.Sign?.visible && SIGN.ok) {
+    const v = new THREE.Vector3(SIGN.x, SIGN.top, SIGN.z); N.Sign.localToWorld(v); v.project(camera);
+    h.y = Math.min(h.y, L.y + (1 - v.y) / 2 * L.h);
+  }
+  return h;
 }
 function positionBubble() {
-  const sr = null;
-  const head = headTopPx();
-  const anchorY = head.y - 8;
-  bubbleEl.style.bottom = `${Math.max(4, window.innerHeight - anchorY + 8)}px`;
-  const b = bubbleEl.getBoundingClientRect();
-  const tail = clamp((sr ? sr.x + sr.width / 2 : head.x) - b.x, 18, b.width - 18);
-  bubbleEl.style.setProperty('--tail', `${tail}px`);
+  // above the head (or the raised sign), kept inside the on-screen part of the window; the
+  // tail points at the head
+  const head = bubbleAnchorPx();
+  const l = VP.l + 6, r = Math.min(window.innerWidth, VP.r) - 6;
+  const maxW = `${Math.max(140, Math.min(290, r - l))}px`;
+  if (bubbleEl.style.maxWidth !== maxW) bubbleEl.style.maxWidth = maxW;
+  // the laid-out size, not getBoundingClientRect(): that one is scaled by the pop-in (40% at
+  // first), so the bubble was placed too low and jumped up when it was next placed. The size is
+  // in the key: a late font or a new page re-places it too.
+  const w = bubbleEl.offsetWidth, h = bubbleEl.offsetHeight;
+  const key = `${Math.round(head.x)},${Math.round(head.y)},${l},${r},${VP.t},${w},${h}`;
+  if (key === bubbleKey) return;
+  bubbleKey = key;
+  const x = Math.round(clamp(head.x - w / 2, l, Math.max(l, r - w)));
+  const y = Math.round(Math.max(VP.t + 4, head.y - 14 - h));
+  bubbleBox = { x, y, width: w, height: h };
+  bubbleEl.style.left = `${x}px`; bubbleEl.style.top = `${y}px`;
+  bubbleEl.style.setProperty('--tail', `${Math.round(clamp(head.x - x, 18, w - 18))}px`);
 }
 
 async function start() {
   const state = await api.invoke('app:state');
   S = state.settings; sounds.setSettings(S);
+  HIT_MODE = !!state.platform && state.platform !== 'linux';
+  INPUT_MASK = state.platform === 'linux';
   setupRenderer(S.appearance.quality);
   const loaded = await loadPanda({ outline: true });
   root = loaded.root; N = loaded.nodes; outlineMat = loaded.outlineMat;
@@ -832,6 +1313,7 @@ async function start() {
     signBox.applyMatrix4(new THREE.Matrix4().copy(N.Sign.matrixWorld).invert()).expandByScalar(0.02);
   }
   calibrate();
+  addSignPole();
   signTex = new SignTexture(N.Sign_FaceMesh);
   await document.fonts.load('900 40px Nunito').catch(() => {});
   applyAccessory(S.appearance.accessory);
@@ -842,7 +1324,7 @@ async function start() {
   setInterval(lifeTick, 1000);
   setTimeout(() => { if (!st.sleeping) { say(pick(['Merhaba! Ben ' + S.general.name + ' 🐼', 'Selam! Buradayım 🎋', 'Pofi geldi!']), 3200); happy(1200); } }, 900);
   if (state.busy) st.status = 'working';
-  window.__pofuduk = { st, doAction, celebrate, say, sounds, frames: () => frames, source: loaded.source };
+  window.__pofuduk = { st, doAction, celebrate, say, sounds, frames: () => frames, source: loaded.source, debug: { THREE, camera, N, VP, L, SIGN, SIGN_ARM, shape: () => lastShape, pace: () => ({ active: isActive(), resting: isResting(now()), earV: earSpring.v, look: { ...lookCur }, want: { ...st.look }, W: Object.fromEntries(Object.entries(W).filter(([, v]) => v > 0.001)) }) } };
 }
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = now(); schedule(); } else clearTimeout(loopTimer); });
