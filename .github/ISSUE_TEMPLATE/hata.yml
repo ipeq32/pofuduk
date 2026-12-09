@@ -1,0 +1,36 @@
+name: Hata bildir / Bug report
+description: Pofuduk beklediğin gibi çalışmıyor. / Pofuduk doesn't work as expected.
+labels: [bug]
+body:
+  - type: textarea
+    id: ne-oldu
+    attributes:
+      label: Ne oldu? / What happened?
+      description: Ne yaptın, ne bekliyordun, ne oldu? / What did you do, what did you expect, what happened?
+    validations:
+      required: true
+  - type: input
+    id: surum
+    attributes:
+      label: Sürüm / Version
+      placeholder: "0.1.0"
+  - type: dropdown
+    id: sistem
+    attributes:
+      label: Sistem / System
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: ayrinti
+    attributes:
+      label: Sistem ayrıntısı / System details
+      placeholder: "ör. Windows 11 x64 · macOS 15 Apple Silicon · Fedora 41, KDE Plasma 6 Wayland"
+  - type: textarea
+    id: kayit
+    attributes:
+      label: Kayıt ya da ekran görüntüsü / Log or screenshot
+      description: Varsa ekle. Anahtar, token, e-posta ya da başka kişisel bilgi içermediğinden emin ol. / Add one if you have it. Make sure it holds no keys, tokens, email addresses or other personal data.
