@@ -2,7 +2,12 @@
 // logs those tools already write. Read only, nothing is configured in the tools themselves.
 //
 //   Claude Code: ~/.claude/projects/<project>/<session>.jsonl, a {"type":"system",
-//                "subtype":"turn_duration"} line at the end of every turn (+ "ai-title" lines)
+//                "subtype":"turn_duration"} line at the end of every turn (+ "ai-title" lines).
+//                Sessions of the Code tab of the Claude desktop app are written to the same place
+//                ("entrypoint":"claude-desktop") but without turn_duration: there a turn ends with
+//                an assistant message whose stop_reason is "end_turn", and is reported once the log
+//                has stayed without a new message for a few seconds. Logs of programs that drive
+//                Claude Code ("entrypoint":"sdk-…", Pofuduk's own brain among them) are not reported.
 //   Codex:       ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl, an event_msg "task_complete"
 //
 // Logs can be hundreds of MB, so files are tailed: only bytes appended after we first saw a
@@ -13,6 +18,7 @@ const os = require('os');
 
 const MAX_CHUNK = 8 * 1024 * 1024;
 const STALE_MS = 3 * 60 * 1000;
+const END_QUIET_MS = 4000;      // end_turn without a following message for this long: the turn is over
 
 function firstSentence(s, max = 150) {
   s = String(s || '').replace(/```[\s\S]*?```/g, ' ').replace(/[*_`#>|]+/g, '').replace(/\s+/g, ' ').trim();
@@ -53,6 +59,7 @@ class AgentWatch {
     clearInterval(this.rescanTimer); this.rescanTimer = null;
     for (const w of this.watchers.values()) try { w.close(); } catch {}
     for (const t of this.timers.values()) clearTimeout(t);
+    for (const f of this.files.values()) clearTimeout(f.pending);
     this.watchers.clear(); this.timers.clear(); this.files.clear();
   }
   status() {
@@ -147,14 +154,39 @@ class AgentWatch {
       if (line.includes('"turn_duration"')) {
         let d; try { d = JSON.parse(line); } catch { continue; }
         if (d.type !== 'system' || d.subtype !== 'turn_duration' || d.isSidechain) continue;
+        f.exact = true; clearTimeout(f.pending); f.pending = null;   // this log marks its turns itself
         this.finished({ agent: 'claude', title: f.title, cwd: d.cwd, durationMs: Number(d.durationMs) || 0, at: Date.parse(d.timestamp) || Date.now(), text: f.lastText ? firstSentence(assistantText(f.lastText)) : '' });
-        f.lastText = null;
-      } else if (line.includes('"ai-title"')) {
-        try { const d = JSON.parse(line); if (d.type === 'ai-title' && d.aiTitle) f.title = String(d.aiTitle); } catch {}
-      } else if (line.includes('"type":"assistant"') && line.includes('"type":"text"') && !line.includes('"isSidechain":true')) {
-        f.lastText = line;                     // parsed only if this turn turns out to be the last
+        f.lastText = null; f.turnStart = null;
+      } else if (line.includes('"ai-title"') || line.includes('"custom-title"')) {
+        try {
+          const d = JSON.parse(line);
+          if (d.type === 'custom-title' && d.customTitle) { f.title = String(d.customTitle); f.named = true; }
+          else if (d.type === 'ai-title' && d.aiTitle && !f.named) f.title = String(d.aiTitle);
+        } catch {}
+      } else if ((line.includes('"type":"assistant"') || line.includes('"type":"user"')) && !line.includes('"isSidechain":true')) {
+        // any new message means the turn went on (a tool result, a queued prompt): no "done" yet
+        if (f.pending) { clearTimeout(f.pending); f.pending = null; }
+        if (line.includes('"type":"user"')) {
+          if (!f.turnStart && !line.includes('"toolUseResult"')) {
+            try { const d = JSON.parse(line); if (d.type === 'user') f.turnStart = Date.parse(d.timestamp) || null; } catch {}
+          }
+          continue;
+        }
+        if (line.includes('"type":"text"')) f.lastText = line;   // parsed only if this turn turns out to be the last
+        if (!f.exact && line.includes('"end_turn"') && line.includes('"entrypoint":"') && !/"entrypoint":"(cli|sdk[^"]*)"/.test(line)) this.endTurn(f, line);
       }
     }
+  }
+
+  // A turn of a front end that writes no turn_duration (the desktop app's Code tab).
+  endTurn(f, line) {
+    let d; try { d = JSON.parse(line); } catch { return; }
+    if (d.type !== 'assistant' || d.isSidechain || d.message?.stop_reason !== 'end_turn') return;
+    const at = Date.parse(d.timestamp) || Date.now();
+    const ev = { agent: 'claude', title: f.title, cwd: d.cwd, durationMs: f.turnStart ? Math.max(0, at - f.turnStart) : 0, at, text: firstSentence(assistantText(line)) };
+    // lastText and turnStart stay until the turn is really over: a turn_duration line may still
+    // follow, or a stop hook may send Claude on, and then the turn keeps its start
+    f.pending = setTimeout(() => { f.pending = null; f.turnStart = null; if (!f.exact) this.finished(ev); }, END_QUIET_MS);
   }
 
   scanCodex(file, f, lines) {
