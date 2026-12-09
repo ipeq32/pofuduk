@@ -1,0 +1,20 @@
+{
+  "name": "pofuduk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pofuduk — masaüstünde yaşayan, sohbet edebilen ve iş yapabilen sevimli panda",
+  "main": "src/main/main.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "bin/pofuduk"
+  },
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "devDependencies": {
+    "electron": "^45.6.2"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
+    "@fontsource-variable/nunito": "^5.3.1",
+    "three": "^0.187.0"
+  }
+}

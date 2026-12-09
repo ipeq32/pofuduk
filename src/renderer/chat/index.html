@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data: mediastream:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>Pofuduk — Sohbet</title>
+  <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="chat.css">
+</head>
+<body>
+  <div class="window-shell">
+    <header class="titlebar">
+      <div class="avatar" aria-hidden="true"><img id="avatarImg" alt="" hidden><span id="avatarEmoji">🐼</span></div>
+      <div class="who">
+        <div class="name" id="name">Pofuduk</div>
+        <div class="status"><span class="dot" id="dot"></span><span id="statusText">hazır</span></div>
+      </div>
+      <div class="spacer"></div>
+      <button class="icon-btn" id="tasksBtn" title="Görevler"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="icon-btn" id="pinBtn" title="Üstte tut"><svg viewBox="0 0 24 24"><path d="M15 4l5 5-3 1-3 3 1 4-1 1-4-4-5 5M9 8l7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="icon-btn" id="newBtn" title="Yeni sohbet"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+      <button class="icon-btn" id="settingsBtn" title="Ayarlar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+      <button class="icon-btn close" id="closeBtn" title="Kapat"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    </header>
+
+    <div class="model-pop" id="modelPop" hidden></div>
+
+    <main id="scroll">
+      <section id="tasks" hidden>
+        <h3>Görevler</h3>
+        <div id="taskList"></div>
+      </section>
+      <section id="messages"></section>
+      <section class="empty" id="empty" hidden>
+        <div class="hello">🐼</div>
+        <h2>Merhaba! Ben <span id="emptyName">Pofuduk</span>.</h2>
+        <p>Sohbet edebilir, bilgisayarında iş yapabilirim. Bir görev verip başka işine dönebilirsin; bitince tabelayla haber veririm.</p>
+        <div class="chips" id="chips"></div>
+      </section>
+    </main>
+
+    <div class="error-banner" id="errorBanner" hidden></div>
+
+    <footer class="composer">
+      <div class="rec" id="rec" hidden><span class="rec-dot"></span><span id="recText">Dinliyorum…</span><span class="rec-time" id="recTime">0:00</span></div>
+      <div class="box">
+        <textarea id="input" rows="1" placeholder="Pofuduk'a bir şey söyle…" spellcheck="false"></textarea>
+        <button class="icon-btn mic" id="micBtn" title="Sesle konuş (bas-konuş ya da tıkla)"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <button class="send" id="sendBtn" title="Gönder (Enter)"><svg viewBox="0 0 24 24"><path d="M5 12h13M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="send stop" id="stopBtn" title="Durdur" hidden><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button>
+      </div>
+      <div class="under"><button class="model-chip" id="modelChip" title="Model seç"><span class="mdot"></span><span id="modelName">model</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><div class="hint" id="hint">Enter gönderir · Shift+Enter yeni satır</div></div>
+    </footer>
+  </div>
+  <script type="module" src="chat.js"></script>
+</body>
+</html>

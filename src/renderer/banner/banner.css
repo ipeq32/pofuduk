@@ -1,0 +1,31 @@
+html, body { background: transparent; overflow: hidden; user-select: none; }
+.rope { position: fixed; top: -4px; width: 3px; height: 34px; background: repeating-linear-gradient(180deg, #c8985f 0 6px, #a77a46 6px 12px); transform-origin: top; transform: scaleY(0); }
+.rope.l { left: 120px; } .rope.r { right: 120px; }
+.banner {
+  position: fixed; left: 50%; top: 26px; width: 520px; transform: translate(-50%, -220px) rotate(0deg);
+  display: flex; align-items: center; gap: 14px; padding: 14px 18px; cursor: pointer;
+  background: #fff5e1; color: #2b2a2e; border: 3px solid #2b2228; border-radius: 22px;
+  box-shadow: 0 6px 0 rgba(43, 34, 40, .2), 0 16px 30px rgba(0, 0, 0, .18);
+  background-image: radial-gradient(circle at 14px 14px, #e7d3b0 4px, transparent 5px), radial-gradient(circle at calc(100% - 14px) 14px, #e7d3b0 4px, transparent 5px);
+}
+.banner.error { background-color: #fde6e9; }
+.banner.reminder { background-color: #fff1dc; }
+.face { font-size: 46px; flex: none; animation: none; }
+.txt { flex: 1; min-width: 0; }
+.title { font-weight: 1000; font-size: 20px; color: #4a9b51; }
+.banner.error .title { color: #d94a5f; } .banner.reminder .title { color: #e08a1e; }
+.sub { font-weight: 800; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.sum { font-size: 12.5px; color: #5d5966; margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cta { flex: none; font-size: 11px; font-weight: 900; color: #fff; background: #5fb466; border-radius: 999px; padding: 6px 10px; }
+.banner.error .cta { background: #d94a5f; }
+.show .rope { animation: rope .5s ease-out forwards; }
+.show .banner { animation: drop .9s cubic-bezier(.34, 1.56, .64, 1) forwards, swing 2.6s ease-in-out .9s infinite; }
+.show .face { animation: hop 1s ease-in-out .6s infinite; }
+.hide .banner { animation: up .45s ease-in forwards; }
+.hide .rope { transform: scaleY(1); animation: unrope .4s ease-in .1s forwards; }
+@keyframes rope { to { transform: scaleY(1); } }
+@keyframes unrope { to { transform: scaleY(0); } }
+@keyframes drop { from { transform: translate(-50%, -220px) rotate(-6deg); } to { transform: translate(-50%, 0) rotate(0deg); } }
+@keyframes swing { 0%, 100% { transform: translate(-50%, 0) rotate(0deg); } 25% { transform: translate(-50%, 0) rotate(1.2deg); } 75% { transform: translate(-50%, 0) rotate(-1.2deg); } }
+@keyframes up { from { transform: translate(-50%, 0); } to { transform: translate(-50%, -240px); } }
+@keyframes hop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-7px) rotate(-6deg); } }

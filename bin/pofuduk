@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Pofuduk launcher. Runs Electron on XWayland (needed to place the pet freely on Wayland)
+# and, unless the user chose otherwise, renders on the integrated GPU through Mesa.
+DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}/pofuduk/settings.json"
+GPU="igpu"
+if [ -f "$CONF" ]; then
+  G="$(grep -oE '"gpu"[[:space:]]*:[[:space:]]*"[a-z]+"' "$CONF" | grep -oE '"[a-z]+"$' | tr -d '"')"
+  [ -n "$G" ] && GPU="$G"
+fi
+MESA=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+if [ "$GPU" = "igpu" ] && [ -f "$MESA" ]; then
+  export __GLX_VENDOR_LIBRARY_NAME=mesa __EGL_VENDOR_LIBRARY_FILENAMES="$MESA"
+fi
+exec "$DIR/node_modules/.bin/electron" --ozone-platform=x11 "$DIR" "$@"
