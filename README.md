@@ -248,3 +248,9 @@ Model, `MODEL_CONTRACT.md` dosyasındaki parça adlarına uyduğu sürece başka
   | `POFUDUK_DEBUG_PORT=<port>` | Uzaktan hata ayıklamayı açar; yalnızca test için |
   | `POFUDUK_FAKE_PLATFORM=win32\|darwin` | Kaynak koddan çalışırken ayarlar ekranını başka bir sistemdeymiş gibi gösterir; yalnızca test için |
   | `--smoke` | Geçici bir profille açılır, pandanın çizildiğini denetler, sonucu yazıp kapanır |
+
+## Lisans
+
+Pofuduk [PolyForm Noncommercial 1.0.0](LICENSE.md) lisanslıdır. Kişisel ve ticari olmayan her kullanım serbesttir: indirip kullanabilir, kodu inceleyip değiştirebilir, ticari olmayan amaçla paylaşabilirsin. Ticari kullanım (satmak, ücretli bir ürün ya da hizmetin parçası yapmak, bir şirkette iş için kullanmak) lisansın kapsamında değildir; bunun için önce izin iste. Paylaşılan her kopyada lisans metni ve `Required Notice` satırı korunmalıdır.
+
+Kullanılan açık kaynak kütüphaneler (Electron, three.js ve diğerleri) kendi lisanslarıyla gelir.

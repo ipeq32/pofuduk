@@ -17,7 +17,9 @@ const SMOKE = process.argv.includes('--smoke');
   let gpu = 'igpu';
   try { gpu = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'settings.json'), 'utf8')).appearance?.gpu || gpu; } catch {}
   if (process.env.POFUDUK_GPU) gpu = process.env.POFUDUK_GPU;
-  if (SMOKE) gpu = 'software';   // build machines have no GPU
+  // Build machines have no GPU, so the check draws in software. macOS runners are the exception:
+  // they offer a virtual Metal GPU, and SwiftShader's Vulkan cannot start there.
+  if (SMOKE && !PLATFORM.IS_MAC) gpu = 'software';
   if (gpu === 'software') {
     app.commandLine.appendSwitch('use-angle', 'swiftshader');
     app.commandLine.appendSwitch('enable-unsafe-swiftshader');

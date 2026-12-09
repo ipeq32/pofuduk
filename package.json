@@ -48,6 +48,7 @@
     },
     "files": [
       "package.json",
+      "LICENSE.md",
       "src/**/*",
       "assets/icons/*.png",
       "assets/model/panda.glb",
