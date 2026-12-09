@@ -9,8 +9,8 @@ const setup = require('../src/main/claude-setup.js');
 const out = path.resolve(process.argv[2]);
 fs.rmSync(out, { force: true });
 const text = process.platform === 'win32'
-  ? `'in=' + [Console]::IsInputRedirected + ' out=' + [Console]::IsOutputRedirected | Out-File -Encoding ascii '${out}'; Write-Host 'Pofuduk probe'; Start-Sleep 25; exit`
-  : `{ [ -t 0 ] && echo in=tty || echo in=redirected; } > '${out}'; echo 'Pofuduk probe'; sleep 25; exit`;
+  ? `$Host.UI.RawUI.WindowTitle = 'Pofuduk probe'; 'in=' + [Console]::IsInputRedirected + ' out=' + [Console]::IsOutputRedirected | Out-File -Encoding ascii '${out}'; Write-Host 'Pofuduk probe'; Start-Sleep 40; exit`
+  : `{ [ -t 0 ] && echo in=tty || echo in=redirected; } > '${out}'; echo 'Pofuduk probe'; sleep 40; exit`;
 setup.open(null, text).then((opened) => {
   fs.writeFileSync(out.replace(/\.txt$/, '') + '.opened', String(opened));
   process.exit(opened ? 0 : 1);
