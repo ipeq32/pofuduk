@@ -30,9 +30,16 @@ Masaüstünde yaşayan, sohbet edebilen ve bilgisayarda iş yapabilen sevimli bi
 | **Sev** | Fareyi başında gezdirince kalpler çıkar. |
 | **Tıkla** | Tıklayınca kıkırdar, kulaklarını oynatır ya da el sallar. Çok tıklarsan "Çok gıdıklandım!" der. Çift tık sohbeti, sağ tık menüyü açar. Tabelayı tutarken tıklarsan tabelayı indirir. |
 | **Kendi hayatı** | Canı sıkılınca ekranın altında dolaşır, esner, gerinir, bambu yer, dans eder. Uzun süre ilgilenilmezse ya da gece olunca başına uyku şapkasını takıp uyur. |
-| **Sohbet** | Yazarak ya da mikrofonla konuşabilirsin. Kısayolu `Ctrl+Alt+P`. Cevapları sesli de okuyabilir. |
+| **Sohbet** | Yazarak ya da mikrofonla konuşabilirsin. Kısayolu `Ctrl+Alt+P`; aşağıdaki nota bak. Cevapları sesli de okuyabilir. |
 | **Görevler** | Komut çalıştırır, dosya okur, yazar ve arar, klasör listeler. Web sayfası okur, pano kullanır, hatırlatıcı kurar, sistem durumunu söyler. |
 | **Görev bitince** | Sen başka işle uğraşırken görevi bitirirse "Bitti!" tabelasıyla zıplar, konfeti atar ve ses çıkarır. İstersen ekranın üstünden ipli bir afiş sarkıtır ya da KDE bildirimi gönderir. Bunların hepsi ayarlanabilir. |
+
+> **Kısayol notu (Wayland).** Pofuduk, pandayı ekranda serbestçe konumlandırabilmek için XWayland üzerinde çalışır. KDE varsayılan olarak XWayland uygulamalarına tuş birleşimlerini iletmez. Bu yüzden `Ctrl+Alt+P`, odak Wayland'a özgü bir pencerede iken çalışmayabilir. Her zaman çalışan yol bir KDE kısayolu tanımlamaktır:
+>
+> 1. **Sistem Ayarları → Klavye → Kısayollar** bölümünü aç.
+> 2. **Yeni ekle → Komut ya da betik** seç.
+> 3. Komut olarak `~/Projeler/pofuduk/bin/pofuduk --chat` yaz.
+> 4. İstediğin tuşu ata.
 
 ## Model bağlama (Ayarlar → Model)
 
@@ -92,8 +99,10 @@ Pofuduk, 3D sahneyi ekran kartını yormadan çizer:
 
 | Durum | CPU (tek çekirdek) | Bütün CPU'ya oranla |
 |---|---|---|
+| Hareket ederken (tabela, yürüme, dans) | ~%6.5 | ~%0.2 |
 | Boşta | ~%3.6 | ~%0.1 |
 | Uyurken | ~%2.4 | ~%0.1 |
+| Gizliyken | ~%0.3 | ~%0.01 |
 
 Bellek bütün süreçlerin toplamında yaklaşık 380 MB'tır (PSS).
 

@@ -59,6 +59,10 @@ class Windows {
     this.pet.loadURL(URL('pet/index.html'));
     this.pet.once('ready-to-show', () => { this.pet.showInactive(); this.onPetReady?.(); });
     this.pet.on('closed', () => { this.pet = null; });
+    // backgroundThrottling is off (so timers keep running while unfocused), which also means
+    // the page never sees itself as hidden: tell it to stop drawing while the window is hidden.
+    this.pet.on('hide', () => this.pet?.webContents.send('pet:command', { type: 'pause', on: true }));
+    this.pet.on('show', () => this.pet?.webContents.send('pet:command', { type: 'pause', on: false }));
     return this.pet;
   }
 

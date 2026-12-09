@@ -546,6 +546,7 @@ let holdSway = 0, earWiggleUntil = 0;
 // ---------------------------------------------------------------------------------------------
 function activityScale() { return { calm: 1.8, normal: 1, playful: 0.45 }[S?.behavior?.activity] || 1; }
 function lifeTick() {
+  if (paused) return;
   const ms = now();
   if (!N || st.held || st.falling) return;
   // sleep
@@ -716,6 +717,11 @@ function onClick(part) {
 api.on('pet:command', (m) => {
   if (!m || typeof m !== 'object') return;
   switch (m.type) {
+    case 'pause': {
+      paused = !!m.on; clearTimeout(loopTimer);
+      if (!paused) { last = now(); st.lastInteraction = now(); schedule(); }
+      break;
+    }
     case 'status': {
       const prev = st.status; st.status = m.status;
       if (m.status !== 'idle') { wake(false); if (st.walking) api.invoke('pet:stop-walk'); }
@@ -777,7 +783,7 @@ async function applySettings(s) {
 // ---------------------------------------------------------------------------------------------
 // main loop
 // ---------------------------------------------------------------------------------------------
-let last = now(), loopTimer = null, frames = 0;
+let last = now(), loopTimer = null, frames = 0, paused = false;
 function frame() {
   const t = now(); const dt = Math.min(0.1, (t - last) / 1000); last = t;
   animate(dt);
@@ -789,6 +795,7 @@ function frame() {
   schedule();
 }
 function schedule() {
+  if (paused) return;
   const [active, idle, sleep] = settingsFps();
   const fps = isActive() ? active : st.sleeping ? sleep : idle;
   clearTimeout(loopTimer);
@@ -835,7 +842,7 @@ async function start() {
   setInterval(lifeTick, 1000);
   setTimeout(() => { if (!st.sleeping) { say(pick(['Merhaba! Ben ' + S.general.name + ' 🐼', 'Selam! Buradayım 🎋', 'Pofi geldi!']), 3200); happy(1200); } }, 900);
   if (state.busy) st.status = 'working';
-  window.__pofuduk = { st, doAction, celebrate, say, frames: () => frames, source: loaded.source };
+  window.__pofuduk = { st, doAction, celebrate, say, sounds, frames: () => frames, source: loaded.source };
 }
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = now(); schedule(); } else clearTimeout(loopTimer); });
