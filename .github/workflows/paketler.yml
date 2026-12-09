@@ -1,24 +1,46 @@
 # Builds the installers on each operating system, starts every package once with --smoke
 # (the panda must load its 3D model and draw), and on a "v*" tag puts them in a draft release.
+# Run by hand, it can build a single system (e.g. to add a late macOS build to a release with
+# `gh release upload`), and the macOS runner can be swapped when GitHub has no capacity for one.
 name: Paketler
 
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Hangi sistem derlensin
+        type: choice
+        options: [all, linux, windows, mac]
+        default: all
+      mac_runner:
+        description: macOS makinesi (ör. macos-latest, macos-15, macos-15-intel)
+        type: string
+        default: macos-latest
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env:
+          PLATFORM: ${{ inputs.platform || 'all' }}
+          MAC_RUNNER: ${{ inputs.mac_runner || 'macos-latest' }}
+        run: |
+          all=$(jq -nc --arg mac "$MAC_RUNNER" '[
+            {key: "linux", os: "ubuntu-latest", args: "--linux --x64"},
+            {key: "windows", os: "windows-latest", args: "--win"},
+            {key: "mac", os: $mac, args: "--mac"}]')
+          echo "matrix=$(jq -c --arg p "$PLATFORM" '{include: [.[] | select($p == "all" or .key == $p)]}' <<<"$all")" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            args: --linux --x64
-          - os: windows-latest
-            args: --win
-          - os: macos-latest
-            args: --mac
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -52,7 +74,8 @@ jobs:
       - name: Smoke test (macOS)
         if: runner.os == 'macOS'
         run: |
-          APP="dist/mac-arm64/Pofuduk.app"; [ -d "$APP" ] || APP="dist/mac/Pofuduk.app"
+          # both architectures are built; start the one this machine can run
+          if [ "$(uname -m)" = arm64 ]; then APP="dist/mac-arm64/Pofuduk.app"; else APP="dist/mac/Pofuduk.app"; fi
           "$APP/Contents/MacOS/Pofuduk" --smoke
 
       - uses: actions/upload-artifact@v4
