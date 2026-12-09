@@ -88,7 +88,9 @@ function open(installed, text = script(installed)) {
   const env = childEnv();
   const start = (file, args, extra = {}) => new Promise((resolve) => {
     let child;
-    try { child = spawn(file, args, { env, detached: !IS_WIN, stdio: 'ignore', ...extra }); } catch { return resolve(false); }
+    // detached everywhere: on Windows Node otherwise ties the child to a job that ends it when
+    // Pofuduk quits, and an installation or sign-in in progress would close with it
+    try { child = spawn(file, args, { env, detached: true, stdio: 'ignore', ...extra }); } catch { return resolve(false); }
     child.once('error', () => resolve(false));
     child.once('spawn', () => { child.unref(); resolve(true); });
   });
@@ -108,7 +110,7 @@ function open(installed, text = script(installed)) {
       // in a script file, with a BOM for Windows PowerShell: `start` passes on only a short line.
       const file = scriptFile('claude-code.ps1', `\ufeff${text}\r\n`);
       const line = `start "" powershell.exe -NoProfile -NoExit -ExecutionPolicy Bypass -File "${file}"`;
-      return start(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], { windowsVerbatimArguments: true, windowsHide: true });
+      return start(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], { windowsVerbatimArguments: true });
     }
   } catch { return Promise.resolve(false); }
   const argv = terminalArgv(text, env);
