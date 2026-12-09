@@ -75,11 +75,6 @@ function terminalArgv(text, env = process.env, find = (n) => which(n, env)) {
   return null;
 }
 
-/** PowerShell's arguments: the command travels encoded, so no quoting can change it. */
-function powershellArgs(text) {
-  return ['-NoProfile', '-NoExit', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(text, 'utf16le').toString('base64')];
-}
-
 /** The environment for the terminal, without what Electron sets for itself. */
 function childEnv() {
   const env = { ...process.env };
@@ -97,22 +92,27 @@ function open(installed, text = script(installed)) {
     child.once('error', () => resolve(false));
     child.once('spawn', () => { child.unref(); resolve(true); });
   });
-  if (process.platform === 'darwin') {
-    // a .command file opens in Terminal without asking for permission to control it
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pofuduk-'));
-    const file = path.join(dir, 'claude-code.command');
-    fs.writeFileSync(file, `#!/bin/bash\n${text}\n`, { mode: 0o700 });
-    return start('open', ['-a', 'Terminal', file]);
-  }
-  if (IS_WIN) {
-    // `start` gives PowerShell a console window of its own, which is also its keyboard input.
-    // Started straight from Electron (no console, input from nowhere) claude could not be used.
-    // The encoded command has no spaces or quotes, so cmd passes the line on unchanged.
-    const line = ['start', '""', 'powershell.exe', ...powershellArgs(text)].join(' ');
-    return start(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], { windowsVerbatimArguments: true, windowsHide: true });
-  }
+  const scriptFile = (name, content) => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pofuduk-')), name);
+    fs.writeFileSync(file, content, { mode: 0o700 });
+    return file;
+  };
+  try {
+    if (process.platform === 'darwin') {
+      // a .command file opens in Terminal without asking for permission to control it
+      return start('open', ['-a', 'Terminal', scriptFile('claude-code.command', `#!/bin/bash\n${text}\n`)]);
+    }
+    if (IS_WIN) {
+      // `start` gives PowerShell a console window of its own, which is also its keyboard input
+      // (started straight from Electron it would have no console and no input). The commands go
+      // in a script file, with a BOM for Windows PowerShell: `start` passes on only a short line.
+      const file = scriptFile('claude-code.ps1', `\ufeff${text}\r\n`);
+      const line = `start "" powershell.exe -NoProfile -NoExit -ExecutionPolicy Bypass -File "${file}"`;
+      return start(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], { windowsVerbatimArguments: true, windowsHide: true });
+    }
+  } catch { return Promise.resolve(false); }
   const argv = terminalArgv(text, env);
   return argv ? start(argv[0], argv.slice(1)) : Promise.resolve(false);
 }
 
-module.exports = { open, script, shownCommand, terminalArgv, linuxTerminals, powershellArgs, INSTALL_POSIX, INSTALL_WINDOWS, KEEP_OPEN };
+module.exports = { open, script, shownCommand, terminalArgv, linuxTerminals, INSTALL_POSIX, INSTALL_WINDOWS, KEEP_OPEN };
