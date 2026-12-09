@@ -6,7 +6,7 @@ Masaüstünde yaşayan, sohbet edebilen ve bilgisayarda iş yapabilen sevimli bi
 
 Pofuduk Linux, Windows ve macOS için paketlenir. Kurulum dosyalarını `.github/workflows/paketler.yml` iş akışı (GitHub Actions) her sistemin kendi makinesinde derler. Ardından her paketi bir kez `--smoke` ile açar ve şunları denetler: pandanın modeli yüklenip çiziliyor mu, ayarlar ve sohbet açılıyor mu, komut çalışıyor mu, sistem bilgisi okunuyor mu, eksik dosya var mı.
 
-> **Durum.** Linux AppImage derlendi ve bu denetimden geçti. Windows, macOS, deb ve rpm paketlerinin ayarları hazır, ama henüz derlenip denenmedi. Bunlar, depo GitHub'a gönderilip iş akışı ilk kez çalıştığında sınanacak. O zamana kadar indirilecek hazır dosya yok; aşağıdaki adlar iş akışının üreteceği dosyalar.
+> **Durum (0.1.0).** Linux (AppImage, deb, rpm) ve Windows (x64, ARM) paketleri GitHub Actions'ta derlendi. Denetim, Linux'ta ve Windows'ta paketten çıkan x64 uygulamasını açar ve ikisinde de geçti. AppImage KDE Plasma 6'da kullanılarak denendi; deb, rpm, Windows kurulum sihirbazı ve ARM sürümü gerçek bir bilgisayarda henüz denenmedi. macOS paketi henüz derlenmedi: iş akışı GitHub'ın macOS makinelerinde sıra bekliyor. Dosyalar yayımlanınca [Sürümler](https://github.com/ipeq32/pofuduk/releases) sayfasında olacak.
 
 | Sistem | Dosya | Kurulum |
 |---|---|---|
