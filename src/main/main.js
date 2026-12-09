@@ -413,7 +413,9 @@ function registerIpc() {
   // a terminal that installs it if missing and signs in; anything else says what it would run
   handle('setup:claude', async (_, action) => {
     const setup = require('./claude-setup');
-    const found = require('./llm/cli').claudeProgram();
+    const { active, providers } = settings.get().model;
+    const card = providers.find(p => p.id === active && p.type === 'claude-code') || providers.find(p => p.type === 'claude-code');
+    const found = require('./llm/cli').claudeProgram(card);
     const info = { installed: !!found, command: setup.shownCommand(found) };
     return action === 'open' ? { ...info, opened: await setup.open(found) } : info;
   });

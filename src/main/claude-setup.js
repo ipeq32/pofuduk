@@ -87,13 +87,13 @@ function childEnv() {
   return env;
 }
 
-/** Opens the window. `installed` is the found claude program or null. Resolves to true if started. */
-function open(installed) {
-  const text = script(installed);
+/** Opens the window. `installed` is the found claude program or null; `text` replaces the
+ *  commands (CI probe). Resolves to true if the window was started. */
+function open(installed, text = script(installed)) {
   const env = childEnv();
-  const start = (file, args) => new Promise((resolve) => {
+  const start = (file, args, extra = {}) => new Promise((resolve) => {
     let child;
-    try { child = spawn(file, args, { env, detached: !IS_WIN, stdio: 'ignore', windowsHide: false }); } catch { return resolve(false); }
+    try { child = spawn(file, args, { env, detached: !IS_WIN, stdio: 'ignore', ...extra }); } catch { return resolve(false); }
     child.once('error', () => resolve(false));
     child.once('spawn', () => { child.unref(); resolve(true); });
   });
@@ -104,7 +104,13 @@ function open(installed) {
     fs.writeFileSync(file, `#!/bin/bash\n${text}\n`, { mode: 0o700 });
     return start('open', ['-a', 'Terminal', file]);
   }
-  if (IS_WIN) return start('powershell.exe', powershellArgs(text));   // detached: a console window of its own
+  if (IS_WIN) {
+    // `start` gives PowerShell a console window of its own, which is also its keyboard input.
+    // Started straight from Electron (no console, input from nowhere) claude could not be used.
+    // The encoded command has no spaces or quotes, so cmd passes the line on unchanged.
+    const line = ['start', '""', 'powershell.exe', ...powershellArgs(text)].join(' ');
+    return start(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], { windowsVerbatimArguments: true, windowsHide: true });
+  }
   const argv = terminalArgv(text, env);
   return argv ? start(argv[0], argv.slice(1)) : Promise.resolve(false);
 }

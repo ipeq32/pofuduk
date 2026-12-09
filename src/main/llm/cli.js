@@ -497,7 +497,10 @@ function installed() {
 }
 
 const TYPES = Object.keys(PROFILES);
-/** The installed `claude` program (for the setup button), or null. */
-const claudeProgram = () => findCommand('claude');
+/** The `claude` program the setup button would start (the card's own path first), or null. */
+function claudeProgram(provider) {
+  const custom = (provider?.binPath || '').trim();
+  return custom ? (isFile(custom) ? custom : null) : findCommand('claude');
+}
 
 module.exports = { runTurn, listModels, status, installed, claudeProgram, TYPES, parseAnswer, conversation, visibleLength };
