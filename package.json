@@ -2,7 +2,7 @@
   "name": "pofuduk",
   "productName": "Pofuduk",
   "desktopName": "pofuduk.desktop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Pofuduk — masaüstünde yaşayan, sohbet edebilen ve iş yapabilen sevimli panda",
   "main": "src/main/main.js",

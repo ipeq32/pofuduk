@@ -88,14 +88,15 @@ const PROFILES = {
   'claude-code': {
     name: 'Claude Code', command: 'claude',
     npmEntries: ['@anthropic-ai/claude-code/bin/claude.exe', '@anthropic-ai/claude-code/cli.js'],
-    install: 'npm i -g @anthropic-ai/claude-code', login: 'terminalde `claude` çalıştırıp giriş yap',
+    install: IS_WIN ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash', login: 'terminalde `claude` çalıştırıp giriş yap',
+    setup: 'claude-code',   // the chat and settings offer a button that installs it and signs in (claude-setup.js)
     // with this set, Claude Code bills the key instead of using the subscription sign-in
     dropEnv: ['ANTHROPIC_API_KEY'],
     probe: [['--help']],
     check([help]) {
       const need = ['--print', '--output-format', '--tools', '--setting-sources', '--strict-mcp-config', '--system-prompt'];
       const missing = need.filter(f => !help.includes(f));
-      if (missing.length) throw userFacing(`Bu Claude Code sürümü çok eski (${missing.join(', ')} yok). Güncellemek için: npm i -g @anthropic-ai/claude-code`);
+      if (missing.length) throw userFacing(`Bu Claude Code sürümü çok eski (${missing.join(', ')} yok). Güncellemek için terminalde: claude update`);
       // --system-prompt-file is not listed on its own, only as "--system-prompt[-file]"
       return { has: (f) => help.includes(f), sysFile: /system-prompt(-file|\[-file\])/.test(help) };
     },
@@ -203,7 +204,7 @@ function locate(provider) {
   const custom = (provider.binPath || '').trim();
   const found = custom ? (isFile(custom) ? custom : null) : findCommand(prof.command);
   if (!found) {
-    throw userFacing(custom ? `${prof.name} bu yolda bulunamadı: ${custom}` : `${prof.name} bu bilgisayarda bulunamadı. Kurmak için: ${prof.install}. Kuruluysa sağlayıcı kartında programın yolunu belirt.`, { notFound: true });
+    throw userFacing(custom ? `${prof.name} bu yolda bulunamadı: ${custom}` : `${prof.name} bu bilgisayarda bulunamadı. Kurmak için: ${prof.install}. Kuruluysa sağlayıcı kartında programın yolunu belirt.`, { notFound: true, setup: custom ? undefined : prof.setup });
   }
   const l = launcher(found, prof);
   if (!l) throw userFacing(`${prof.name} bulundu ama çalıştırılacak dosyası bulunamadı (${found}).`);
@@ -458,7 +459,7 @@ async function runTurn({ provider, system, tools, history, signal, onText }) {
   if (stopped) throw userFacing(stopped);
   if (result.error || result.raw == null) {
     const detail = result.error || result.stderr.trim().split('\n').filter(Boolean).slice(-2).join(' ') || `yarıda kesildi (çıkış kodu ${result.code})`;
-    if (prof.loginError.test(detail)) throw userFacing(`${prof.name} oturumu açık değil: ${prof.login}. (${detail.slice(0, 160)})`);
+    if (prof.loginError.test(detail)) throw userFacing(`${prof.name} oturumu açık değil: ${prof.login}. (${detail.slice(0, 160)})`, { setup: prof.setup });
     throw userFacing(`${prof.name}: ${detail.slice(0, 400)}`);
   }
   const { text, calls } = parseAnswer(result.raw);
@@ -496,4 +497,7 @@ function installed() {
 }
 
 const TYPES = Object.keys(PROFILES);
-module.exports = { runTurn, listModels, status, installed, TYPES, parseAnswer, conversation, visibleLength };
+/** The installed `claude` program (for the setup button), or null. */
+const claudeProgram = () => findCommand('claude');
+
+module.exports = { runTurn, listModels, status, installed, claudeProgram, TYPES, parseAnswer, conversation, visibleLength };

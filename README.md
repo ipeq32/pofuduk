@@ -6,7 +6,7 @@ Masaüstünde yaşayan, sohbet edebilen ve bilgisayarda iş yapabilen sevimli bi
 
 Pofuduk Linux, Windows ve macOS için paketlenir. Kurulum dosyalarını `.github/workflows/paketler.yml` iş akışı (GitHub Actions) her sistemin kendi makinesinde derler. Ardından her paketi bir kez `--smoke` ile açar ve şunları denetler: pandanın modeli yüklenip çiziliyor mu, ayarlar ve sohbet açılıyor mu, komut çalışıyor mu, sistem bilgisi okunuyor mu, eksik dosya var mı.
 
-> **Durum (0.1.0).** Linux (AppImage, deb, rpm), Windows (x64, ARM) ve macOS (Apple Silicon, Intel) paketleri GitHub Actions'ta derlendi. Denetim Linux'ta ve Windows'ta x64 uygulamasını, macOS'ta Apple Silicon uygulamasını açar; üçünde de geçti. AppImage KDE Plasma 6'da kullanılarak denendi. deb, rpm, Windows kurulum sihirbazı, Windows ARM ve macOS Intel gerçek bir bilgisayarda henüz denenmedi. Dosyalar yayımlanınca [Sürümler](https://github.com/ipeq32/pofuduk/releases) sayfasında olacak.
+> **Durum (0.1.1).** Linux (AppImage, deb, rpm), Windows (x64, ARM) ve macOS (Apple Silicon, Intel) paketleri GitHub Actions'ta derlendi. Denetim Linux'ta ve Windows'ta x64 uygulamasını, macOS'ta Apple Silicon uygulamasını açar; üçünde de geçti. AppImage KDE Plasma 6'da kullanılarak denendi. deb, rpm, Windows kurulum sihirbazı, Windows ARM ve macOS Intel gerçek bir bilgisayarda henüz denenmedi. Dosyalar yayımlanınca [Sürümler](https://github.com/ipeq32/pofuduk/releases) sayfasında olacak.
 
 | Sistem | Dosya | Kurulum |
 |---|---|---|
@@ -97,10 +97,11 @@ Sürüm çıkarmak için depoyu GitHub'a gönderip `v0.1.0` gibi bir etiket itme
 
 Birden fazla sağlayıcı ekleyebilirsin. Hangisinin kullanılacağını sohbet penceresinin altındaki model çipinden seçersin.
 
-- **Abonelikler: Claude (Claude Code), ChatGPT (Codex), Gemini (Gemini CLI).** Bilgisayarda kurulu aracın kendi girişini kullanır, API anahtarı gerekmez. Pofuduk ilk açılışta bunlardan birini bulursa (bu sırayla) onu seçer; bulamazsa Ollama'yla başlar.
+- **Abonelikler: Claude (Claude Code), ChatGPT (Codex), Gemini (Gemini CLI).** Bilgisayarda kurulu aracın kendi girişini kullanır, API anahtarı gerekmez. Pofuduk ilk açılışta bunlardan birini bulursa (bu sırayla) onu seçer. Hiçbirini bulamazsa ve Ollama da çalışmıyorsa Claude Code'la başlar; ilk mesajda aşağıdaki kurulum düğmesi çıkar.
   - Her biri en ucuz ve en hızlı modeliyle başlar: Claude `haiku`, Gemini `flash-lite`, Codex'te model boşsa listesindeki en yeni hızlı ve ucuz model (luna, mini, nano, lite). Kartta ya da sohbetin model çipinde değiştirilebilir.
   - Her adımda programı bir kez, başsız çalıştırır (`claude -p`, `codex exec`, `gemini -p`). Programın kendi araçları, MCP sunucuları, hook'ları, eklentileri ve skill'leri kapalıdır; işleri yalnızca Pofuduk'un onaylı araçlarıyla yapar. Program kendi aracını açmaya ya da kullanmaya kalkarsa adım durdurulur.
   - Gemini CLI'da araçlar, her aracı reddeden bir `--admin-policy` kuralıyla kapatılır; ayarlar Pofuduk'un kendi çalışma klasöründe durur. Yöneticinin sistem ayarlarına dokunulmaz.
+  - **Claude'u yalnızca masaüstü uygulamasında ya da claude.ai'de kullanıyorsan:** Pofuduk Claude aboneliğini Claude Code üzerinden kullanır. Claude Code kurulu değilse ya da giriş yapılmamışsa sohbette (ve ayarlardaki Claude Code kartında) *Claude Code'u kur ve giriş yap* düğmesi çıkar. Düğme bir terminal penceresinde Anthropic'in resmi kurulum komutunu (`curl -fsSL https://claude.ai/install.sh | bash`, Windows'ta `irm https://claude.ai/install.ps1 | iex`; Claude Code zaten kuruluysa atlanır) ve ardından tarayıcıyla girişi başlatan `claude`'u çalıştırır. Claude Code için Claude Pro, Max ya da üstü bir plan gerekir.
   - Hiçbir aracın oturum bilgisi okunmaz. Giriş yoksa terminalde `claude`, `codex login` ya da `gemini` çalıştır. Ortamda `ANTHROPIC_API_KEY` varsa Claude Code aboneliği değil anahtarı kullanacağından, bu değişken Claude Code'a verilmez.
   - Masaüstünden açılan uygulama terminalin PATH'ini görmez. Programlar fnm, nvm, volta, asdf, mise ve npm'in olağan klasörlerinde de aranır; bulunamazsa kartta yolu elle verilebilir.
   - Codex her adımda büyük bir istem gönderir: Claude'dan yavaş cevap verir (adım başına 7-10 sn) ve limiti daha hızlı tüketir.

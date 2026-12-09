@@ -288,8 +288,8 @@ function handleArgv(argv) {
 // ---- IPC ------------------------------------------------------------------------------------
 const ACCESS = {
   pet: new Set(['app:state', 'pet:drag-start', 'pet:drag-move', 'pet:drag-end', 'pet:walk', 'pet:stop-walk', 'pet:visit', 'pet:hop-down', 'pet:menu', 'pet:open-chat', 'pet:shape', 'pet:input', 'pet:debug-shapes', 'pet:debug-tray-at', 'pet:hit', 'voice:speak', 'sound:custom', 'pet:icon']),
-  chat: new Set(['app:state', 'win:close', 'win:minimize', 'chat:send', 'chat:stop', 'chat:new', 'chat:transcript', 'chat:approve', 'chat:set-active', 'chat:pin', 'voice:transcribe', 'voice:speak', 'open:settings', 'pet:action', 'chat:open-link', 'settings:models']),
-  settings: new Set(['app:state', 'win:close', 'win:minimize', 'settings:set', 'settings:set-secret', 'settings:models', 'settings:cli-status', 'settings:audit', 'settings:pick-file', 'settings:pick-folder', 'settings:desktop', 'settings:open-data', 'settings:whisper', 'settings:test-sound', 'pet:action', 'settings:reset-position', 'awareness:status', 'awareness:test']),
+  chat: new Set(['app:state', 'win:close', 'win:minimize', 'setup:claude', 'chat:send', 'chat:stop', 'chat:new', 'chat:transcript', 'chat:approve', 'chat:set-active', 'chat:pin', 'voice:transcribe', 'voice:speak', 'open:settings', 'pet:action', 'chat:open-link', 'settings:models']),
+  settings: new Set(['app:state', 'win:close', 'win:minimize', 'setup:claude', 'settings:set', 'settings:set-secret', 'settings:models', 'settings:cli-status', 'settings:audit', 'settings:pick-file', 'settings:pick-folder', 'settings:desktop', 'settings:open-data', 'settings:whisper', 'settings:test-sound', 'pet:action', 'settings:reset-position', 'awareness:status', 'awareness:test']),
   banner: new Set(['banner:click', 'banner:done']),
   menu: new Set(['menu:model', 'menu:pick', 'menu:size', 'menu:close']),
 };
@@ -409,6 +409,14 @@ function registerIpc() {
     if (!p) throw new Error('bilinmeyen sağlayıcı');
     return { models: await llm.listModels(p, await settings.getSecret(p.id)) };
   });
+  // Claude Code for someone who uses Claude only in the desktop app or on claude.ai: 'open' starts
+  // a terminal that installs it if missing and signs in; anything else says what it would run
+  handle('setup:claude', async (_, action) => {
+    const setup = require('./claude-setup');
+    const found = require('./llm/cli').claudeProgram();
+    const info = { installed: !!found, command: setup.shownCommand(found) };
+    return action === 'open' ? { ...info, opened: await setup.open(found) } : info;
+  });
   handle('settings:cli-status', async (_, providerId) => {
     const p = settings.get().model.providers.find(x => x.id === providerId);
     if (!p) throw new Error('bilinmeyen sağlayıcı');
@@ -448,6 +456,10 @@ app.on('window-all-closed', (e) => e.preventDefault?.());
 app.on('activate', () => { if (win?.pet) win.openChat(); });   // macOS: Dock icon clicked
 app.on('will-quit', () => { globalShortcut.unregisterAll(); agent?.stop(); awareness?.stop(); settings?.flush(); win?.desk.close(); });
 
+function ollamaAnswers() {
+  return fetch('http://127.0.0.1:11434/api/tags', { signal: AbortSignal.timeout(800) }).then(r => r.ok, () => false);
+}
+
 app.whenReady().then(() => {
   protocolMod.handle();
   settings = new Settings().load();
@@ -457,6 +469,10 @@ app.whenReady().then(() => {
     const have = require('./llm/cli').installed();
     const pick = ['claude-code', 'codex', 'gemini'].find(id => have[id]);
     if (pick) settings.set({ model: { active: pick } });
+    // none of them, and no Ollama answering: start with Claude Code anyway, so the first message
+    // explains how to install it and sign in (a button in the chat does both) instead of an
+    // Ollama connection error
+    else ollamaAnswers().then((up) => { if (!up && settings.get().model.active === 'ollama') settings.set({ model: { active: 'claude-code' } }); });
   }
 
   // Only the chat window may use the microphone; nothing else gets device permissions.

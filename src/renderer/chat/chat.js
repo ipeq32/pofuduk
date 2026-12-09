@@ -35,6 +35,34 @@ function addUser(text) {
 }
 function addNote(text, cls = 'note') { const b = el('div', `msg ${cls}`); b.textContent = text; $('#messages').append(b); updateEmpty(); scrollDown(); return b; }
 
+// Claude Code missing or signed out (someone who uses Claude in the desktop app or on claude.ai):
+// one button opens a terminal that installs it with Anthropic's own command and signs in
+async function claudeSetupCard() {
+  const info = await api.invoke('setup:claude').catch(() => null);
+  if (!info) return;
+  const card = el('div', 'approval setup');
+  const q = el('div', 'q'); q.textContent = info.installed ? 'Claude Code’a giriş yap' : 'Claude Code’u kur ve giriş yap';
+  const why = el('div', 'meta');
+  why.textContent = info.installed
+    ? 'Claude Code bu bilgisayarda kurulu ama giriş yapılmamış. Düğme Claude Code’u bir terminal penceresinde açar; tarayıcıda Claude hesabınla giriş yap. Claude Pro, Max ya da üstü bir plan gerekir.'
+    : 'Pofuduk Claude aboneliğini Claude Code üzerinden kullanır. Claude’u masaüstü uygulamasında ya da claude.ai’de kullanıyorsan Claude Code’u bir kez kurup giriş yapman yeter; Claude Pro, Max ya da üstü bir plan gerekir. Düğme bir terminal penceresi açar ve Anthropic’in şu resmi komutlarını çalıştırır:';
+  const pre = el('pre'); pre.textContent = info.command;
+  const actions = el('div', 'actions');
+  const go = el('button', 'btn primary'); go.type = 'button'; go.textContent = q.textContent;
+  const result = el('div', 'result');
+  go.addEventListener('click', async () => {
+    go.disabled = true;
+    const r = await api.invoke('setup:claude', 'open').catch(() => null);
+    result.textContent = r?.opened
+      ? 'Terminal açıldı. Giriş bitince terminali kapatıp mesajını yeniden gönder.'
+      : 'Terminal penceresi açılamadı. Yukarıdaki komutları bir terminale yapıştırıp çalıştır, sonra mesajını yeniden gönder.';
+    go.disabled = false;
+  });
+  actions.append(go);
+  card.append(q, why, pre, actions, result);
+  $('#messages').append(card); updateEmpty(); scrollDown();
+}
+
 function startAssistant() {
   if (current && !current.text) return current;
   const b = el('div', 'msg assistant', '<span class="typing"><i></i><i></i><i></i></span>');
@@ -185,6 +213,7 @@ api.on('agent:event', (ev) => {
       if (current && !current.text) { current.el.remove(); current = null; }
       setBusy(false);
       if (ev.task.status === 'error' && ev.error) addNote(ev.error, 'error');
+      if (ev.task.status === 'error' && ev.setup === 'claude-code') claudeSetupCard();
       if (ev.task.status === 'stopped') addNote('Görev durduruldu.');
       refreshTasks();
       if (lastVoice && ev.task.status === 'done') speakLast();

@@ -451,6 +451,15 @@ function providerCard(p, idx) {
     const levels = [['auto', 'Varsayılan'], ['low', 'Düşük (hızlı)'], ['medium', 'Orta'], ['high', 'Yüksek'], ['xhigh', 'Çok yüksek'], ...(p.type === 'claude-code' ? [['max', 'En yüksek']] : [])];
     const eff = dropdown({ value: p.effort || 'auto', options: levels, onChange: (v) => update('effort', v) });
     grid.append(h('label', {}, 'Program'), found, h('label', {}, 'Program yolu'), bin);
+    if (p.type === 'claude-code') {
+      // installs Claude Code if missing, then starts its browser sign-in, in a terminal window
+      const said = h('span', { class: 'lh' }, '');
+      const setup = btn('Claude Code’u kur / giriş yap', async () => {
+        const r = await api.invoke('setup:claude', 'open').catch(() => null);
+        said.textContent = !r ? '' : r.opened ? `Terminal açıldı: ${r.command.replace('\n', ' → ')}` : `Terminal açılamadı; bir terminalde çalıştır: ${r.command.replace('\n', ' → ')}`;
+      }, 'ghost');
+      grid.append(h('label', {}, 'Kurulum'), h('div', { class: 'keyrow' }, setup, said));
+    }
     if (p.type !== 'gemini') grid.append(h('label', {}, 'Düşünme düzeyi'), eff);   // Gemini CLI has no such option
   }
   if (p.type === 'ollama') {
@@ -470,7 +479,7 @@ function providerCard(p, idx) {
     render();
   }, 'ghost') : null;
   const note = p.type === 'claude-code'
-    ? h('div', { class: 'note', html: 'Bilgisayarındaki <b>Claude Code</b>’un kendi girişini (Claude Pro/Max aboneliği) kullanır; API anahtarı gerekmez. Giriş yapmadıysan terminalde <code>claude</code> çalıştır. Claude’un kendi araçları kapalı çalışır; işleri Pofuduk’un onaylı araçlarıyla yapar.' })
+    ? h('div', { class: 'note', html: 'Bilgisayarındaki <b>Claude Code</b>’un kendi girişini (Claude Pro/Max aboneliği) kullanır; API anahtarı gerekmez. Claude’u yalnızca masaüstü uygulamasında ya da claude.ai’de kullanıyorsan aşağıdaki düğme Claude Code’u Anthropic’in resmi komutuyla kurar ve tarayıcıda girişi başlatır. Claude’un kendi araçları kapalı çalışır; işleri Pofuduk’un onaylı araçlarıyla yapar.' })
     : p.type === 'codex'
     ? h('div', { class: 'note', html: 'Bilgisayarındaki <b>Codex</b>’in kendi girişini (ChatGPT aboneliği) kullanır; giriş için terminalde <code>codex login</code>. Codex’in kendi araçları kapalı çalışır. Her adımda büyük bir istem gönderdiği için Claude’dan yavaş cevap verir ve limiti daha hızlı tüketir.' })
     : p.type === 'gemini'

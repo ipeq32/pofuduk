@@ -158,7 +158,7 @@ class Agent extends EventEmitter {
       task.summary = (extra.summary ?? finalText).slice(0, 400);
       this.current = null;
       this._save();
-      this.emit('event', { type: 'task-end', task, error: extra.error, provider: provider.name });
+      this.emit('event', { type: 'task-end', task, error: extra.error, setup: extra.setup, provider: provider.name });
     };
 
     try {
@@ -199,7 +199,7 @@ class Agent extends EventEmitter {
       }
       const msg = err.userFacing ? err.message : `Beklenmedik hata: ${err.message}`;
       if (this.messages[this.messages.length - 1]?.role === 'user') this.messages.pop(); // let the user retry cleanly
-      return finish('error', { error: msg, summary: msg });
+      return finish('error', { error: msg, summary: msg, setup: err.userFacing ? err.setup : undefined });
     }
   }
 
