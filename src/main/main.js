@@ -290,7 +290,7 @@ const ACCESS = {
   pet: new Set(['app:state', 'pet:drag-start', 'pet:drag-move', 'pet:drag-end', 'pet:walk', 'pet:stop-walk', 'pet:visit', 'pet:hop-down', 'pet:menu', 'pet:open-chat', 'pet:shape', 'pet:input', 'pet:debug-shapes', 'pet:debug-tray-at', 'pet:hit', 'voice:speak', 'sound:custom', 'pet:icon']),
   chat: new Set(['app:state', 'win:close', 'win:minimize', 'setup:claude', 'chat:send', 'chat:stop', 'chat:new', 'chat:transcript', 'chat:approve', 'chat:set-active', 'chat:pin', 'voice:transcribe', 'voice:speak', 'open:settings', 'pet:action', 'chat:open-link', 'settings:models']),
   settings: new Set(['app:state', 'win:close', 'win:minimize', 'setup:claude', 'settings:set', 'settings:set-secret', 'settings:models', 'settings:cli-status', 'settings:audit', 'settings:pick-file', 'settings:pick-folder', 'settings:desktop', 'settings:open-data', 'settings:whisper', 'settings:test-sound', 'pet:action', 'settings:reset-position', 'awareness:status', 'awareness:test']),
-  banner: new Set(['banner:click', 'banner:done']),
+  banner: new Set(['banner:click', 'banner:done', 'banner:hit', 'banner:input']),
   menu: new Set(['menu:model', 'menu:pick', 'menu:size', 'menu:close']),
 };
 
@@ -450,6 +450,8 @@ function registerIpc() {
 
   handle('banner:click', () => { win.hideBanner(); win.openChat(); });
   handle('banner:done', () => win.hideBanner());
+  handle('banner:hit', (_, over) => win.setBannerInteractive(over === true));
+  handle('banner:input', (_, m) => win.setBannerInput(m));
 }
 
 // ---- lifecycle ------------------------------------------------------------------------------

@@ -108,12 +108,21 @@ class Windows {
   // rects in the page's CSS px; dpr: X pixels per CSS px. false: not possible here, the window
   // keeps taking clicks in its whole shape box.
   async setPetInput({ rects, dpr } = {}) {
-    if (!IS_LINUX || !this.pet || this.x11 === false || !Array.isArray(rects) || rects.length > 2000) return this.x11 !== false;
+    if (!IS_LINUX || !this.pet) return this.x11 !== false;
+    const out = await this.setInputShape(this.pet, rects, dpr);
+    if (out) this.inputRects = out;
+    return this.x11 !== false;
+  }
+
+  // Linux/X11: an input shape for win from rects in its page's CSS px (dpr: X pixels per CSS px).
+  // Returns the rects sent in X pixels, or null when X11 input shapes are not possible here.
+  async setInputShape(win, rects, dpr) {
+    if (!IS_LINUX || !win || win.isDestroyed() || this.x11 === false || !Array.isArray(rects) || rects.length > 2000) return null;
     if (!this.x11) {
       const x = new X11Input({ log: (...a) => { if (process.env.POFUDUK_DEBUG) console.log(...a); } });
-      try { await x.connect(); this.x11 = x; } catch { this.x11 = false; return false; }
+      try { await x.connect(); this.x11 = x; } catch { this.x11 = false; return null; }
     }
-    const k = clamp(Number(dpr) || 1, 0.5, 4), [ww, wh] = this.pet.getSize(), W = Math.round(ww * k), H = Math.round(wh * k);
+    const k = clamp(Number(dpr) || 1, 0.5, 4), [ww, wh] = win.getSize(), W = Math.round(ww * k), H = Math.round(wh * k);
     const out = [];
     for (const r of rects) {
       if (!Array.isArray(r) || r.length !== 4 || !r.every(Number.isFinite)) continue;
@@ -121,8 +130,8 @@ class Windows {
       const w = clamp(Math.ceil((r[0] + r[2]) * k), 0, W) - x, h = clamp(Math.ceil((r[1] + r[3]) * k), 0, H) - y;
       if (w > 0 && h > 0) out.push([x, y, w, h]);
     }
-    try { await this.x11.setInputShape(xidOf(this.pet), out); this.inputRects = out; return true; }
-    catch (e) { if (process.env.POFUDUK_DEBUG) console.log('[x11]', e.message); return true; }
+    try { await this.x11.setInputShape(xidOf(win), out); return out; }
+    catch (e) { if (process.env.POFUDUK_DEBUG) console.log('[x11]', e.message); return out; }
   }
   // tests: the window's X shapes as the server has them
   async petShapes() {
@@ -461,17 +470,27 @@ class Windows {
     const W = 580, H = 190;
     const bounds = { x: d.workArea.x + Math.round((d.workArea.width - W) / 2), y: d.workArea.y, width: W, height: H };
     const send = () => this.banner.webContents.send('banner:show', payload);
-    if (this.banner) { this.banner.setBounds(bounds); this.banner.showInactive(); send(); return; }
+    if (this.banner) { this.setBannerInteractive(false); this.banner.setBounds(bounds); this.banner.showInactive(); send(); return; }
     this.banner = new BrowserWindow({
       ...bounds, transparent: true, frame: false, resizable: false, hasShadow: false, alwaysOnTop: true,
       skipTaskbar: true, focusable: false, show: false, backgroundColor: '#00000000', webPreferences: secureWebPrefs(),
     });
     lockDown(this.banner);
+    // Clicks only on the card; around it they go to the windows below. Windows and macOS: the
+    // window lets every click through and gets mouse moves, and the page says when the pointer
+    // is over the card (banner:hit). Linux/X11: the page sends the card's rect (banner:input).
+    this.bannerInteractive = null; this.setBannerInteractive(false);
     this.banner.loadURL(URL('banner/index.html'));
     this.banner.once('ready-to-show', () => { this.banner.showInactive(); send(); });
     this.banner.on('closed', () => { this.banner = null; });
   }
   hideBanner() { this.banner?.hide(); }
+  setBannerInteractive(on) {
+    if (IS_LINUX || !this.banner || this.bannerInteractive === on) return;
+    this.bannerInteractive = on;
+    this.banner.setIgnoreMouseEvents(!on, { forward: true });
+  }
+  setBannerInput({ rects, dpr } = {}) { return this.setInputShape(this.banner, rects, dpr).then(Boolean); }
 
   broadcast(channel, payload) {
     for (const w of [this.pet, this.chat, this.settingsWin, this.banner]) if (w && !w.isDestroyed()) w.webContents.send(channel, payload);

@@ -10,7 +10,7 @@ const INVOKE = new Set([
   'settings:set', 'settings:set-secret', 'settings:models', 'settings:cli-status', 'settings:audit', 'settings:pick-file', 'settings:pick-folder',
   'settings:desktop', 'settings:open-data', 'settings:whisper', 'settings:test-sound', 'settings:reset-position',
   'awareness:status', 'awareness:test',
-  'banner:click', 'banner:done',
+  'banner:click', 'banner:done', 'banner:hit', 'banner:input',
   'menu:model', 'menu:pick', 'menu:size', 'menu:close',
 ]);
 const EVENTS = new Set(['settings:changed', 'agent:event', 'pet:command', 'pet:event', 'banner:show', 'settings:tab']);
