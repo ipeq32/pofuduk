@@ -6,7 +6,7 @@ Masaüstünde yaşayan, sohbet edebilen ve bilgisayarda iş yapabilen sevimli bi
 
 Pofuduk Linux, Windows ve macOS için paketlenir. Kurulum dosyalarını `.github/workflows/paketler.yml` iş akışı (GitHub Actions) her sistemin kendi makinesinde derler. Ardından her paketi bir kez `--smoke` ile açar ve şunları denetler: pandanın modeli yüklenip çiziliyor mu, ayarlar ve sohbet açılıyor mu, komut çalışıyor mu, sistem bilgisi okunuyor mu, eksik dosya var mı.
 
-> **Durum (0.1.1).** Linux (AppImage, deb, rpm), Windows (x64, ARM) ve macOS (Apple Silicon, Intel) paketleri GitHub Actions'ta derlendi. Denetim Linux'ta ve Windows'ta x64 uygulamasını, macOS'ta Apple Silicon uygulamasını açar; üçünde de geçti. AppImage ayrıca bir Linux bilgisayarında sanal ekranda açılıp denendi. deb, rpm, Windows kurulum sihirbazı, Windows ARM ve macOS Intel gerçek bir bilgisayarda henüz denenmedi. Dosyalar [Sürümler](https://github.com/ipeq32/pofuduk/releases) sayfasında.
+> **Durum (0.1.2).** Linux (AppImage, deb, rpm), Windows (x64, ARM) ve macOS (Apple Silicon, Intel) paketleri GitHub Actions'ta derlendi. Denetim Linux'ta ve Windows'ta x64 uygulamasını, macOS'ta Apple Silicon uygulamasını açar; pandanın penceresinin saydam olduğuna da bakar. Üçünde de geçti. AppImage ayrıca bir Linux bilgisayarında sanal ekranda açılıp denendi. Windows x64 kurulum dosyası GitHub'ın Windows Server 2025 makinesinde kurulup açıldı: panda arka plansız göründü, panda penceresinin ve üstten afişin boş yerlerine yapılan tıklamalar arkadaki pencereye gitti. deb, rpm, Windows kurulum sihirbazı, Windows ARM ve macOS Intel gerçek bir bilgisayarda henüz denenmedi. Dosyalar [Sürümler](https://github.com/ipeq32/pofuduk/releases) sayfasında.
 
 | Sistem | Dosya | Kurulum |
 |---|---|---|
