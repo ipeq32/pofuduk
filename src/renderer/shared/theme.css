@@ -114,8 +114,9 @@ input:focus-visible, textarea:focus-visible, .pf-select:focus-visible, .pf-slide
   box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column;
   border: 1px solid var(--line);
 }
-/* Windows: chat and settings are opaque windows (see windows.js); the OS draws corners and shadow */
-html.platform-win32 body { background: var(--bg); }
+/* Windows: chat and settings are opaque windows (see windows.js); the OS draws corners and shadow.
+   Only pages with a window shell: the panda, its bubble and the menu load this file too and stay transparent. */
+html.platform-win32 body:has(> .window-shell) { background: var(--bg); }
 html.platform-win32 .window-shell { inset: 0; border-radius: 0; box-shadow: none; border: none; }
 .titlebar { -webkit-app-region: drag; user-select: none; }
 .titlebar button, .titlebar input, .titlebar .no-drag, .titlebar [data-control] { -webkit-app-region: no-drag; }

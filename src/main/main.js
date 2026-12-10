@@ -530,14 +530,16 @@ function smokeCheck() {
   const page = (getWin, sel) => until(async () => {
     const w = getWin(); if (!w || w.webContents.isLoading()) return null;
     return w.webContents.executeJavaScript(`(async () => { if (!document.querySelector(${JSON.stringify(sel)})) return null; await document.fonts.ready;
-      return { fonts: [...new Set([...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/["']/g, '')))] }; })()`);
+      return { fonts: [...new Set([...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/["']/g, '')))],
+        bg: getComputedStyle(document.body).backgroundColor }; })()`);
   }, 20000);
   setTimeout(() => finish(false, { reason: 'timeout' }), 90000);
   (async () => {
     await wait(1500);
     const pet = await until(async () => {
       const r = await win?.pet?.webContents.executeJavaScript(`(() => { const p = window.__pofuduk; const c = document.querySelector('canvas');
-        return { frames: p ? p.frames() : 0, model: p ? p.source : null, webgl: !!(c && (c.getContext('webgl2') || c.getContext('webgl'))) }; })()`);
+        return { frames: p ? p.frames() : 0, model: p ? p.source : null, webgl: !!(c && (c.getContext('webgl2') || c.getContext('webgl'))),
+          bg: [document.documentElement, document.body].map(e => getComputedStyle(e).backgroundColor) }; })()`);
       return r && r.frames >= 3 && r.webgl ? r : null;
     }, 45000);
     if (!pet) return finish(false, { reason: 'the pet did not draw', misses: protocolMod.misses });
@@ -553,8 +555,12 @@ function smokeCheck() {
       shell: sh.code === 0 && sh.stdout.includes('pofuduk-ok'),
       system: /En çok bellek: \S/.test(top),
       files: protocolMod.misses.length === 0,
+      // the panda's window is see-through on every system; on Windows chat and settings are
+      // opaque windows whose page fills them (a shared rule once painted the panda's window too)
+      transparent: pet.bg.every(c => c === 'rgba(0, 0, 0, 0)'),
+      opaque: !PLATFORM.IS_WIN || [settingsPage?.bg, chatPage?.bg].every(c => c && c !== 'rgba(0, 0, 0, 0)'),
     };
-    finish(Object.values(checks).every(Boolean), { checks, pet, shell: { code: sh.code, out: sh.stdout.trim().slice(0, 60), err: sh.stderr.trim().slice(0, 200) }, top: top.split('\n').slice(0, 4), misses: protocolMod.misses });
+    finish(Object.values(checks).every(Boolean), { checks, pet, frames: { settings: settingsPage?.bg, chat: chatPage?.bg }, shell: { code: sh.code, out: sh.stdout.trim().slice(0, 60), err: sh.stderr.trim().slice(0, 200) }, top: top.split('\n').slice(0, 4), misses: protocolMod.misses });
   })().catch(e => finish(false, { reason: e.message }));
 }
 
