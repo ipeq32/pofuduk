@@ -1,6 +1,7 @@
 // "Done" notices for every other coding agent that keeps a local log: Gemini CLI, Qwen Code,
 // Pi, Factory Droid, Kimi CLI, Copilot CLI, Amp, Codebuff, OpenCode, Kilo, Goose, Cline, Roo
-// Code, Kilo Code, Cursor's CLI agent. (Claude Code and Codex have exact markers: agents.js.)
+// Code, Kilo Code, Cursor's CLI agent, Antigravity, Zed's agent panel, Xum (Mux) and Kode.
+// (Claude Code and Codex have exact markers: agents.js.)
 //
 // How: the session files of each agent are listed once a minute (only ones touched in the last
 // three days) and their size/mtime checked every few seconds. A file that was being written and
@@ -12,7 +13,11 @@
 //            minutes it is reported as "stopped" (an approval prompt the log doesn't show)
 //   null     format unknown (SQLite stores, unfamiliar lines): after a longer quiet spell it is
 //            reported as "stopped" (finished, or waiting for you).
-// Only Pi's markers were checked against real logs; the others follow the formats documented by
+//   skip     you stopped it yourself (an interrupt or a rejected tool): nothing is reported
+// A read may also return a key (the newest record's id): a burst that leaves the key where it was
+// (a thread re-saved for a scroll, a log rewritten by a compaction) is not a new answer.
+// Only Pi's markers were checked against real logs; Antigravity's follow peon-ping's watcher,
+// which was checked against real transcripts; the others follow the agents' source code or
 // ai-usage's parsers and fall back to "stopped" when a record doesn't match.
 // Read only: no agent is configured, nothing is written into their folders.
 const fs = require('fs');
@@ -51,8 +56,8 @@ function readHead(file, bytes = 64 * 1024) {
   catch { return ''; } finally { if (fd != null) try { fs.closeSync(fd); } catch {} }
 }
 /** Last complete JSON lines of a JSONL file, newest first. */
-function lastLines(file, max = 40) {
-  const lines = readTail(file).split('\n'); lines.shift();   // the first may be cut
+function lastLines(file, max = 40, bytes = 256 * 1024) {
+  const lines = readTail(file, bytes).split('\n'); lines.shift();   // the first may be cut
   const out = [];
   for (let i = lines.length - 1; i >= 0 && out.length < max; i--) { const l = lines[i].trim(); if (!l) continue; try { out.push(JSON.parse(l)); } catch {} }
   return out;
@@ -60,6 +65,45 @@ function lastLines(file, max = 40) {
 function readJson(file, maxBytes = 8 * 1024 * 1024) {
   try { if (fs.statSync(file).size > maxBytes) return null; return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
 }
+const fileUrlPath = (u) => { try { return u.startsWith('file:') ? decodeURIComponent(new URL(u).pathname).replace(/^\/([A-Za-z]:)/, '$1') : u; } catch { return u; } };
+const ZED_DATA = process.platform === 'darwin' ? path.join(H, 'Library', 'Application Support', 'Zed')
+  : process.platform === 'win32' ? path.join(env('LOCALAPPDATA', path.join(H, 'AppData', 'Local')), 'Zed')
+    : path.join(process.env.FLATPAK_XDG_DATA_HOME ? env('FLATPAK_XDG_DATA_HOME') : XDG_DATA, 'zed');
+const ZED_LIMIT = 32 * 1024 * 1024;   // a decoded thread, as ai-usage caps it
+
+/** Zed's threads.db, read only: the newest top-level thread (sub-agent threads have a parent_id). */
+function zedNewest(file, withData) {
+  let sqlite; try { sqlite = require('node:sqlite'); } catch { return null; }
+  let db; try {
+    db = new sqlite.DatabaseSync(file, { readOnly: true });
+    const cols = withData ? 'id, updated_at, data_type, length(data) AS size, data' : 'id, updated_at';
+    let row;
+    try { row = db.prepare(`SELECT ${cols}${withData ? ', folder_paths' : ''} FROM threads WHERE parent_id IS NULL ORDER BY updated_at DESC LIMIT 1`).get(); }
+    catch { row = db.prepare(`SELECT ${cols} FROM threads ORDER BY updated_at DESC LIMIT 1`).get(); }   // a database from before parent_id
+    return row || null;
+  } catch { return null; } finally { try { db?.close(); } catch {} }
+}
+function zedThread(row) {
+  if (!row?.data || row.size > ZED_LIMIT) return null;
+  try {
+    const buf = Buffer.from(row.data);
+    const json = row.data_type === 'zstd' ? require('zlib').zstdDecompressSync(buf, { maxOutputLength: ZED_LIMIT }).toString('utf8') : buf.toString('utf8');
+    return JSON.parse(json);
+  } catch { return null; }
+}
+
+// Kode writes these itself when you stop it or turn a tool down (packages/core/src/engine/messages/constants.ts)
+const KODE_STOPPED = /^(\[Request interrupted by user|The user doesn't want to (take this action|proceed with this tool use))/;
+// Antigravity's transcript record types for a tool's answer (peon-ping adapters/antigravity-watcher.py)
+const AG_TOOL_RESULTS = new Set(['GENERIC', 'RUN_COMMAND', 'VIEW_FILE', 'LIST_DIRECTORY', 'GREP_SEARCH', 'CODE_ACTION', 'READ_URL_CONTENT', 'INVOKE_SUBAGENT', 'CHECKPOINT', 'SYSTEM_MESSAGE', 'CONVERSATION_HISTORY']);
+const AG_ROOTS = () => [...new Set([process.env.ANTIGRAVITY_DIR ? env('ANTIGRAVITY_DIR') : path.join(H, '.gemini', 'antigravity'),
+  path.join(H, '.gemini', 'antigravity-cli'), path.join(H, '.gemini', 'antigravity-ide')])];
+function xumHomes() {
+  const out = [];
+  for (const k of ['XUM_ROOT', 'MUX_ROOT']) if (process.env[k] != null) { if (path.isAbsolute(env(k))) out.push(env(k)); break; }
+  return out.concat(['.xum', '.mux', '.cmux'].map(d => path.join(H, d)));
+}
+
 const textOf = (c) => typeof c === 'string' ? c : Array.isArray(c) ? (c.filter(x => x && (x.type === 'text' || typeof x.text === 'string') && x.text).map(x => x.text).pop() || '') : '';
 
 // ---- the agents ------------------------------------------------------------------------------
@@ -210,6 +254,118 @@ const AGENTS = [
     files() { return dirs(path.join(H, '.cursor', 'chats')).flatMap(w => dirs(w)).map(c => path.join(c, 'store.db')).filter(f => fs.existsSync(f)).map(f => ({ file: f, stamp: [f + '-wal'] })); },
     read() { return { state: null }; },
   },
+  {
+    // brain/<conversation>/.system_generated/logs/transcript.jsonl: USER_INPUT (USER_EXPLICIT) is a
+    // prompt, a PLANNER_RESPONSE with tool_calls is work going on, one with prose and no tool calls
+    // is the answer, an empty one is a failed try (a retry follows), ERROR_MESSAGE is an error.
+    // transcript_full.jsonl is a byte-identical copy and is not read.
+    id: 'antigravity', name: 'Antigravity', short: 'Antigravity',
+    files() {
+      return AG_ROOTS().flatMap(r => dirs(path.join(r, 'brain'))).map(c => path.join(c, '.system_generated', 'logs', 'transcript.jsonl')).filter(f => fs.existsSync(f));
+    },
+    read(file) {
+      const lines = lastLines(file);
+      for (const r of lines) {
+        const t = r.type;
+        if (t === 'PLANNER_RESPONSE') {
+          if (Array.isArray(r.tool_calls) ? r.tool_calls.length : r.tool_calls) return { state: 'busy' };
+          const text = String(r.content || '').trim();
+          if (text) return { state: 'done', text };
+          continue;                                   // nothing in it: a failed generation, retried
+        }
+        if (t === 'ERROR_MESSAGE') return { state: 'done', error: true, text: String(r.content || '') };
+        if (t === 'USER_INPUT') { if (r.source === 'USER_EXPLICIT') return { state: 'busy' }; continue; }
+        if (AG_TOOL_RESULTS.has(t)) return { state: 'busy' };
+      }
+      return { state: null };
+    },
+    project(file) {
+      const conv = path.basename(path.dirname(path.dirname(path.dirname(file))));
+      const root = path.dirname(path.dirname(path.dirname(path.dirname(path.dirname(file)))));
+      const cache = readJson(path.join(root, 'cache', 'last_conversations.json'), 1024 * 1024);
+      if (cache && typeof cache === 'object') for (const [where, id] of Object.entries(cache)) if (id === conv && where) return path.basename(fileUrlPath(where));
+      return '';
+    },
+  },
+  {
+    // Zed's agent panel: one row per thread in threads.db, the whole thread zstd-compressed and
+    // rewritten on every save; messages are {"User": …} | {"Agent": {content: [{"Text": …} |
+    // {"ToolUse": …} | {"Thinking": …}], tool_results}} | "Resume". A turn's message is saved with
+    // its tool calls before the next request goes out, so an Agent message with a ToolUse means
+    // more is coming; one with text only is the answer. updated_at moves only when a message is
+    // added, so a thread re-saved for a scroll or a draft keeps its key and is not reported.
+    id: 'zed', name: 'Zed', short: 'Zed',
+    files() { const f = path.join(ZED_DATA, 'threads', 'threads.db'); return fs.existsSync(f) ? [{ file: f, stamp: [f + '-wal'] }] : []; },
+    key(file) { const row = zedNewest(file, false); return row ? `${row.id}|${row.updated_at}` : null; },
+    read(file) {
+      const row = zedNewest(file, true); if (!row) return { state: null };
+      const key = `${row.id}|${row.updated_at}`;
+      const cwd = String(row.folder_paths || '').split('\n').find(Boolean) || '';
+      const msgs = zedThread(row)?.messages;
+      const last = Array.isArray(msgs) ? msgs[msgs.length - 1] : null;
+      if (!last) return { state: null, key, cwd };
+      const agent = typeof last === 'object' ? last.Agent : null;
+      if (!agent) return { state: 'busy', key, cwd };                   // your message, a resume or a compaction
+      const content = Array.isArray(agent.content) ? agent.content : [];
+      if (content.some(c => c && c.ToolUse)) return { state: 'busy', key, cwd };
+      const text = content.filter(c => c && typeof c.Text === 'string').map(c => c.Text).pop();
+      return text != null ? { state: 'done', text, key, cwd } : { state: null, key, cwd };
+    },
+  },
+  {
+    // Xum (coder/mux): sessions/<workspace>/chat.jsonl gets one row per message once a stream has
+    // finished; while one is running only partial.json changes (and is removed when it is
+    // committed). A row is {id, role, parts: [text | reasoning | dynamic-tool {state}], metadata:
+    // {finishReason, partial, error, …}}.
+    id: 'xum', name: 'Xum (Mux)', short: 'Xum',
+    files() {
+      const seen = new Set(), out = [];
+      for (const h of xumHomes()) {
+        let real; try { real = fs.realpathSync(h); } catch { continue; }
+        if (seen.has(real)) continue; seen.add(real);
+        for (const d of dirs(path.join(real, 'sessions'))) { const f = path.join(d, 'chat.jsonl'); if (fs.existsSync(f)) out.push({ file: f, stamp: [path.join(d, 'partial.json')] }); }
+      }
+      return out;
+    },
+    key(file) { const r = lastLines(file, 1, 4 << 20)[0]; return r ? `${r.id}|${r.metadata?.historySequence ?? ''}` : null; },
+    read(file) {
+      if (fs.existsSync(path.join(path.dirname(file), 'partial.json'))) return { state: 'busy' };   // a stream is still going
+      const r = lastLines(file, 1, 4 << 20)[0]; if (!r) return { state: null };   // a row holds the tools' output too
+      const key = `${r.id}|${r.metadata?.historySequence ?? ''}`, m = r.metadata || {};
+      if (r.role !== 'assistant') return { state: 'busy', key };
+      if (m.partial) return { state: 'skip', key };                         // interrupted: you stopped it
+      if (m.error) return { state: 'done', error: true, key };
+      const parts = Array.isArray(r.parts) ? r.parts : [];
+      if (m.finishReason === 'tool-calls' || parts.some(p => p && p.type === 'dynamic-tool' && p.state === 'input-available')) return { state: 'busy', key };
+      const text = parts.filter(p => p && p.type === 'text' && p.text).map(p => p.text).pop() || '';
+      return { state: 'done', text, key };
+    },
+  },
+  {
+    // Kode (shareAI-lab/Kode-cli): Claude Code style logs in <root>/projects/<cwd>/<session>.jsonl
+    // (sub-agents write <session>/subagents/…, not followed). An assistant line holds the
+    // Anthropic message; one with a tool_use block means a tool runs next.
+    id: 'kode', name: 'Kode', short: 'Kode',
+    files() {
+      const v = process.env.KODE_CONFIG_DIR ?? process.env.ANYKODE_CONFIG_DIR;
+      const root = v != null && v.trim() ? path.resolve(v.trim().replace(/^~(?=$|[\\/])/, H)) : path.join(H, '.kode');
+      return dirs(path.join(root, 'projects')).flatMap(p => filesIn(p, ext('.jsonl')));
+    },
+    key(file) { const r = lastLines(file).find(x => x && x.uuid && !x.isSidechain); return r ? r.uuid : null; },
+    read(file) {
+      for (const r of lastLines(file)) {
+        if (r.isSidechain || (r.type !== 'assistant' && r.type !== 'user')) continue;
+        const c = r.message?.content, blocks = Array.isArray(c) ? c : [];
+        const said = typeof c === 'string' ? c : blocks.filter(b => b && b.type === 'text').map(b => b.text).join('\n');
+        if (KODE_STOPPED.test(said.trim())) return { state: 'skip', key: r.uuid, cwd: r.cwd };
+        if (r.type === 'user') return { state: 'busy', key: r.uuid, cwd: r.cwd };
+        if (r.isApiErrorMessage) return { state: 'done', error: true, key: r.uuid, cwd: r.cwd };
+        if (blocks.some(b => b && b.type === 'tool_use') || r.message?.stop_reason === 'tool_use') return { state: 'busy', key: r.uuid, cwd: r.cwd };
+        return { state: 'done', text: said, key: r.uuid, cwd: r.cwd };
+      }
+      return { state: null };
+    },
+  },
   ...[['cline', 'Cline', 'saoudrizwan.claude-dev'], ['roo', 'Roo Code', 'rooveterinaryinc.roo-cline'], ['kilocode', 'Kilo Code', 'kilocode.kilo-code']].map(([id, name, extId]) => ({
     id, name, short: name.split(' ')[0],
     files() {
@@ -274,6 +430,7 @@ class OtherAgentWatch {
         seen.add(file);
         if (this.tracked.has(file)) continue;
         const t = { agent: a.id, extra, stamp: this.stampOf(file, extra), burst: null };
+        if (a.key) try { t.key = a.key(file); } catch {}               // what was there before: not news
         // a session that began since the last listing: its work started when the file was made
         if (!initial && now - st.birthtimeMs < 5 * 60_000 && st.birthtimeMs > 0) t.burst = { since: st.birthtimeMs, last: st.mtimeMs };
         this.tracked.set(file, t);
@@ -303,6 +460,8 @@ class OtherAgentWatch {
       if (r.state === 'busy' && quiet < QUIET_BUSY) continue;
       if (r.state == null && quiet < QUIET_GUESS) continue;
       t.burst = null;
+      if (r.state === 'skip') { if (r.key != null) t.key = r.key; continue; }
+      if (r.key != null) { if (r.key === t.key) continue; t.key = r.key; }   // nothing new was said
       this.report(a, file, r.state === 'busy' ? { ...r, state: null } : r, b);
     }
   }

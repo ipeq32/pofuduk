@@ -307,7 +307,7 @@ const PAGES = {
         row('Açık', null, toggle('awareness.agents.enabled', () => setTimeout(refresh, 800))),
         row('Claude Code', null, toggle('awareness.agents.claude')),
         row('Codex', null, toggle('awareness.agents.codex')),
-        row('Diğer araçlar', 'Gemini CLI, Qwen Code, Pi, Factory Droid, Kimi CLI, Copilot CLI, Amp, Codebuff, OpenCode, Kilo, Goose, Cursor Agent, Cline, Roo Code, Kilo Code.', toggle('awareness.agents.others', () => setTimeout(refresh, 800))),
+        row('Diğer araçlar', 'Gemini CLI, Antigravity, Qwen Code, Pi, Factory Droid, Kimi CLI, Copilot CLI, Amp, Codebuff, OpenCode, Kilo, Goose, Cursor Agent, Cline, Roo Code, Kilo Code, Zed, Xum (Mux), Kode.', toggle('awareness.agents.others', () => setTimeout(refresh, 800))),
         row('En az süre', 'Bundan kısa süren işler için haber vermez, muhtemelen başındaydın.', nselect('awareness.agents.minSeconds', [[0, 'Her iş'], [30, '30 saniye'], [60, '1 dakika'], [120, '2 dakika'], [300, '5 dakika']])),
         row('Nasıl haber versin', null, select('awareness.agents.style', [['sign', 'Tabela ve konfeti'], ['bubble', 'Sadece konuşma balonu']])),
         row('Sistem bildirimi de gelsin', 'Panda gizliyken her zaman sistem bildirimi gelir.', toggle('awareness.agents.system')),
