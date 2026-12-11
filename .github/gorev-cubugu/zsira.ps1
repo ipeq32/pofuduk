@@ -1,7 +1,7 @@
 # Tests only: where the panda's window is in the z-order relative to the taskbar (Shell_TrayWnd).
-# EnumWindows lists top-level windows from the top down. Measured three times: at start, after
-# asking for the taskbar to be the foreground window, and with the Start menu open (the Windows
-# key; the taskbar is then the active shell window). Prints one line per moment.
+# EnumWindows lists top-level windows from the top down. Measured twice: at start, and after the
+# taskbar was made the foreground window. (With the Start menu open the taskbar is not listed as
+# visible, so that moment measures nothing.)
 param([string]$Label)
 Add-Type @"
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
@@ -15,7 +15,6 @@ public static class ZOrder {
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string t);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   // visible top-level windows, top first: index, class, title, rect
   public static List<string> List() {
     var rows = new List<string>(); int i = 0;
@@ -46,7 +45,4 @@ $lines = @(Order 'at start')
 $tray = [ZOrder]::FindWindow('Shell_TrayWnd', $null)
 $ok = [ZOrder]::SetForegroundWindow($tray); Start-Sleep 2
 $lines += Order "after SetForegroundWindow(taskbar) = $ok"
-[ZOrder]::keybd_event(0x5B, 0, 0, [UIntPtr]::Zero); [ZOrder]::keybd_event(0x5B, 0, 2, [UIntPtr]::Zero); Start-Sleep 2
-$lines += Order 'Start menu open'
-[ZOrder]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [ZOrder]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero); Start-Sleep 1
 "$Label | " + ($lines -join ' | ')
