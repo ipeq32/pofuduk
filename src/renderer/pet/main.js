@@ -609,8 +609,8 @@ function animate(dt) {
     hold: (st.held || st.falling) && !st.hang ? 1 : 0,
     sleep: st.sleeping && !st.held ? 1 : 0,
     work: (st.status === 'working' || st.status === 'waiting') && !st.held && !signOn ? 1 : 0,
-    sign: signOn && !st.held ? 1 : 0,
-    wave: act === 'wave' || (signOn && st.sign.kind !== 'error' && (ms - st.sign.since < 3500 || hop.y > 0.02)) ? 1 : 0,
+    sign: signOn && !st.held && !st.hang ? 1 : 0,             // hanging: both paws on the edge, the sign waits
+    wave: !st.hang && (act === 'wave' || (signOn && st.sign.kind !== 'error' && (ms - st.sign.since < 3500 || hop.y > 0.02))) ? 1 : 0,
     dance: act === 'dance' ? 1 : 0,
     eat: act === 'eat' ? 1 : 0,
     think: act === 'think' || (st.status === 'waiting' && !signOn) ? 1 : 0,
@@ -943,7 +943,7 @@ function worldToPx(v) { _ik.copy(v).project(camera); return { x: L.x + (_ik.x + 
 
 // Hops start with a short crouch (anticipation) unless it is a startle.
 function hopUp(v, crouchMs = 110) {
-  if (hop.y > 0.01 || hop.pending) return;
+  if (hop.y > 0.01 || hop.pending || st.hang) return;
   hop.pending = { v, at: now() + crouchMs };
 }
 

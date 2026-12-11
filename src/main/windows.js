@@ -350,7 +350,7 @@ class Windows {
     near.sort((a, b) => a.d - b.d);
     const c = near[Math.min(near.length - 1, Math.floor(Math.random() ** 2 * near.length))];
     const tcx = clamp(cx + (Math.random() - 0.5) * 160, c.r[0] + 10, c.r[1] - 10);
-    this.leapTo(tcx, c.s.y, c.s);
+    this.leapTo(tcx, c.s.y, c.s, { sure: explicit });          // asked to sit: it may climb, never slip
     return true;
   }
   hopDown(dir = 0) {
@@ -365,7 +365,7 @@ class Windows {
   }
   // a jump along an arc, from where the panda is to centre x tcx with its feet at feetY; onto a
   // window well above it, most of the time a climb (see CLIMB_CHANCE)
-  leapTo(tcx, feetY, seat, { climb } = {}) {
+  leapTo(tcx, feetY, seat, { climb, sure = false } = {}) {
     this.stopWalk(); this.stopFall(); this.stopLeap();
     const L = this.layout(); const [sx, sy] = this.bodyPos();
     const tx = tcx - L.bw / 2, ty = feetY - L.bh + L.gp;
@@ -395,7 +395,7 @@ class Windows {
       send({ type: 'hang', on: true });
       leap.wait = setTimeout(() => {
         if (this.leap !== leap) return;
-        if (CLIMB_TEST === 'slip' || (CLIMB_TEST !== 'climb' && Math.random() < SLIP_CHANCE)) {                 // lost its grip: down it goes
+        if (!sure && (CLIMB_TEST === 'slip' || (CLIMB_TEST !== 'climb' && Math.random() < SLIP_CHANCE))) {                 // lost its grip: down it goes
           leap.timer = null; this.leap = null;
           send({ type: 'hang', on: false, slip: true });
           this.dropToGround(0);

@@ -150,7 +150,7 @@ const PAGES = {
           if (!kind) return [row('Pencerelerin üstüne çıksın', 'Bu masaüstü pencerelerin yerini söylemiyor (KDE Plasma, Windows ve macOS’ta çalışır).', h('span', { class: 'badge off' }, 'bu masaüstünde yok'))];
           return [
             row('Pencerelerin üstüne çıksın', 'Bir pencerenin üst kenarına bırakınca orada oturur, ayaklarını sallar. Pencere taşınınca onunla gider, kapanınca ya da örtülünce aşağı atlar.', toggle('behavior.windowSeats')),
-            row('Kendisi de çıksın', 'Arada bir yakındaki bir pencerenin üstüne kendisi zıplar, bir süre sonra iner.', toggle('behavior.windowVisits')),
+            row('Kendisi de çıksın', 'Arada bir yakındaki bir pencerenin üstüne kendisi zıplar, bir süre sonra iner. Pencere yüksekse kenarına tutunup tırmanır, arada bir de kayar.', toggle('behavior.windowVisits')),
           ];
         })(),
         row('Sallanma hassasiyeti', 'Ne kadar sallayınca başı dönsün?', select('behavior.shakeSensitivity', [['low', 'Az'], ['normal', 'Normal'], ['high', 'Çok']])),
