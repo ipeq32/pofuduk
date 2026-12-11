@@ -114,7 +114,7 @@ function isResting(t) {
 }
 function isActive() {
   const t = now();
-  return st.held || st.falling || st.walking || st.action || game || (st.sign && t - st.sign.since < 4000) || t < st.dizzyUntil || t < st.happyUntil || t < st.talkUntil ||
+  return st.held || st.falling || st.walking || st.action || game || !!press?.squeezeAt || (st.sign && t - st.sign.since < 4000) || t < st.dizzyUntil || t < st.happyUntil || t < st.talkUntil ||
     t < st.pettingUntil || t < st.yawnUntil || t < st.squishUntil || st.squeezing || t < st.bellyUntil || t < st.tickleUntil || Math.abs(hop.v) > 0.01 || hop.y > 0.001 || squash > 0.01 || st.status !== 'idle' ||
     (live.length > 0 && !st.sleeping) || Object.values(W).some(w => w > 0.02 && w < 0.98);
 }
@@ -1186,6 +1186,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const tapped = game && part !== 'sign' ? gameTap(now()) : false;
   press = { sx: e.screenX, sy: e.screenY, cx: e.clientX, cy: e.clientY, t: now(), dragging: false, part, game: tapped,
     squeezeAt: part === 'cheek' && !tapped && !st.sign && !st.sleeping ? now() + 320 : 0 };
+  if (press.squeezeAt) schedule();                                // a resting panda draws rarely: wake the loop
   samples.length = 0; shake.flips.length = 0; shake.x.leg = shake.y.leg = 0;
   interacted();
 });
@@ -1348,6 +1349,8 @@ function birdVisit({ hunt = false } = {}) {
       p.x += dir * speed * dt; p.y = base + 10 * s * Math.sin((t - p.t0) / 240); p.flip = dir;
       if (dir > 0 ? p.x > end : p.x < end) p.done = true;
     } else if (p.state === 'held') {
+      // something else took over the paws (a notice, a dance, a game): let it go
+      if (st.action?.name !== 'catch' || st.catch?.bird !== p) { letGo(p, 'free'); return; }
       const c = pawsPx(); p.x = c.x; p.y = c.y - 8 * s; p.flip = p.flip || 1;
     } else {                                           // 'flee' (fast) or 'free' (let go): up and away
       p.vy = (p.vy ?? -40 * s) - 480 * s * dt;
@@ -1429,7 +1432,9 @@ function reach(bird, chance) {
 }
 // called from animate each frame while reaching: the moment the paws are up
 function catchMoment(ms) {
-  const c = st.catch; if (!c || c.done || st.action?.name !== 'catch' || ms - st.action.start < 300) return;
+  const c = st.catch; if (!c) return;
+  if (st.action?.name !== 'catch') { st.catch = null; if (c.held) letGo(c.bird, 'free'); return; }   // cut short
+  if (c.done || ms - st.action.start < 300) return;
   c.done = true;
   const b = c.bird, s = spriteScale(), head = headTopPx();
   if (!b || b.done || b.state !== '') return;
