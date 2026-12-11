@@ -104,9 +104,14 @@ function interacted() { st.lastInteraction = now(); if (st.sleeping) wake(true);
 
 function settingsFps() {
   const q = S?.appearance?.quality || 'balanced';
-  // [moving, idle, asleep, resting: idle with only the breathing going on, playing: a game or a
-  // visitor on screen (fast small things look choppy at 30 fps)]
+  // [moving, idle, asleep, resting: idle with only the breathing going on, playing: the ball or a
+  // bird on screen (fast small things look choppy at 30 fps)]
   return { saver: [20, 10, 5, 5, 30], balanced: [30, 15, 8, 8, 60], smooth: [60, 30, 12, 15, 60] }[q] || [30, 15, 8, 8, 60];
+}
+// fast small things on screen: the ball, a bird (a butterfly flutters slowly; Ce-ee has no sprite)
+function fastSprites() {
+  for (const p of live) if (p.sprite === 'ball' || p.sprite === 'bird') return true;
+  return false;
 }
 /** Idle and settled: the head has turned to where it looks, no blink, the ears are still. */
 function isResting(t) {
@@ -1703,14 +1708,20 @@ let last = now(), loopTimer = null, frames = 0, paused = false;
 let lastDraw = -1e9, nextAt = 0, tickPending = false, prevTick = 0;
 const refresh = refreshPeriod();
 // ts: the display tick this frame is drawn on (see pacing.js)
+// While a ball or a bird sets the pace, only they need every frame: the panda is drawn at the
+// active rate (it looks as smooth as any other time it moves), the frames between move just the
+// sprites on top. Such a frame costs about a fifth of one that draws the panda (measured: a
+// sprite moved 60 times a second added ~2.5% of a core, a drawn frame ~0.2% each).
+let lastRender = -1e9, renderEvery = 0, draws = 0;
 function frame(ts = now()) {
   const t = now(); const dt = Math.min(0.1, Math.max(0, ts - last) / 1000); last = ts; lastDraw = ts;
   animate(dt);
-  renderer.render(scene, camera);
+  const drew = !renderEvery || ts - lastRender >= renderEvery;
+  if (drew) { renderer.render(scene, camera); lastRender = ts; draws++; }
   if (live.length) updateParticles();
   if (bubbleVisible) positionBubble();
   updateShape(false);
-  if (INPUT_MASK) updateInputMask(t);
+  if (INPUT_MASK && drew) updateInputMask(t);                     // it reads back what was just drawn
   frames++;
   schedule();
 }
@@ -1719,7 +1730,9 @@ function schedule() {
   const [active, idle, sleep, rest, play] = settingsFps();
   // dangling legs swing slowly: between the idle and the active rate is smooth enough
   const t = now(), moving = isActive(), resting = !moving && isResting(t);
-  const fps = resting ? rest : moving ? (game || live.some(p => p.sprite) ? play : active) : st.sleeping ? sleep : st.ledge ? Math.round((active + idle) / 2) : idle;
+  const fps = resting ? rest : moving ? (fastSprites() ? play : active) : st.sleeping ? sleep : st.ledge ? Math.round((active + idle) / 2) : idle;
+  // the panda at the active rate: draw when that much has passed, less most of a frame for jitter
+  renderEvery = fps === play && play > active ? 1000 / active - 750 / fps : 0;
   let at = lastDraw + 1000 / fps;
   // resting, only breathing shows: few frames, but one right when the next blink or glance is due
   if (resting) at = Math.max(lastDraw + 12, Math.min(at, st.nextBlink, st.nextLook));
@@ -1811,7 +1824,7 @@ async function start() {
   setInterval(lifeTick, 1000);
   setTimeout(() => { if (!st.sleeping) { say(pick(['Merhaba! Ben ' + S.general.name + ' 🐼', 'Selam! Buradayım 🎋', 'Pofi geldi!']), 3200); happy(1200); } }, 900);
   if (state.busy) st.status = 'working';
-  window.__pofuduk = { st, doAction, celebrate, say, sounds, frames: () => frames, source: loaded.source, debug: { THREE, camera, N, VP, L, SIGN, SIGN_ARM, shape: () => lastShape, game: () => game && { kind: game.kind, phase: game.phase, score: game.score }, pace: () => ({ active: isActive(), resting: isResting(now()), earV: earSpring.v, look: { ...lookCur }, want: { ...st.look }, W: Object.fromEntries(Object.entries(W).filter(([, v]) => v > 0.001)) }) } };
+  window.__pofuduk = { st, doAction, celebrate, say, sounds, frames: () => frames, draws: () => draws, source: loaded.source, debug: { THREE, camera, N, VP, L, SIGN, SIGN_ARM, shape: () => lastShape, game: () => game && { kind: game.kind, phase: game.phase, score: game.score }, pace: () => ({ active: isActive(), resting: isResting(now()), earV: earSpring.v, look: { ...lookCur }, want: { ...st.look }, W: Object.fromEntries(Object.entries(W).filter(([, v]) => v > 0.001)) }) } };
 }
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = now(); schedule(); } else clearTimeout(loopTimer); });

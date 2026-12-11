@@ -188,7 +188,7 @@ Her bölüm ayrı ayrı açılıp kapatılabilir. Önemsiz tepkiler saatte en fa
 Pofuduk, 3D sahneyi ekran kartını yormadan çizer:
 
 - **Çizim.** Yalnızca 310×380 piksellik bir alanda çalışır. Varsayılan olarak tümleşik GPU (AMD) kullanılır; NVIDIA kartı oyunlara ve Ollama'ya kalır.
-- **Kare hızı duruma göre iner.** Oyun oynarken ya da ekranda bir kuş veya kelebek varken ~60 fps (Tasarruf'ta ~30), başka bir hareket varken 30 fps, kenarda ayak sallarken ~25 fps, boşta 15 fps, uyurken 8 fps. Boştayken yalnızca nefes alıyorsa 8 fps'e iner ve bir sonraki göz kırpmayı ya da bakışı tam zamanında çizer (ortalama ~10 fps). Tabelayı tutarken ilk 4 saniyeden sonra boşta hızına iner. Her kare ekranın bir yenilenme anında çizilir ve kareler arası süre hep aynı kalır. 60 fps istendiğinde bu 60, 120 ve 180 Hz ekranda 60, 144 Hz'de 72, 165 Hz'de 55, 75 Hz'de 75 kare eder (hesaplanan değerler; yalnızca 60 Hz'lik sanal ekranlarda ölçüldü).
+- **Kare hızı duruma göre iner.** Ekranda top ya da kuş uçarken ~60 fps (Tasarruf'ta ~30); bu sırada panda Dengeli'de 30 fps'te çizilir, aradaki karelerde yalnızca top ya da kuş kıpırdar (böyle bir kare, pandanın çizildiği karenin beşte biri kadar tutar). Ce-ee'de, kelebek gelince ve başka bir hareket varken 30 fps, kenarda ayak sallarken ~25 fps, boşta 15 fps, uyurken 8 fps. Boştayken yalnızca nefes alıyorsa 8 fps'e iner ve bir sonraki göz kırpmayı ya da bakışı tam zamanında çizer (ortalama ~10 fps). Tabelayı tutarken ilk 4 saniyeden sonra boşta hızına iner. Her kare ekranın bir yenilenme anında çizilir ve kareler arası süre hep aynı kalır. 60 fps istendiğinde bu 60, 120 ve 180 Hz ekranda 60, 144 Hz'de 72, 165 Hz'de 55, 75 Hz'de 75 kare eder (hesaplanan değerler; yalnızca 60 Hz'lik sanal ekranlarda ölçüldü).
 - **Ses kartı uyur.** Son ses bittikten kısa süre sonra ses bağlamı askıya alınır.
 - **Pencerelerin yeri yalnızca gerektiğinde sorulur.** Panda bir yere konacağı ya da zıplayacağı zaman ve bir pencerenin üstünde otururken 1,5 saniyede bir. Yerdeyken hiç sorulmaz. KDE'de bunun maliyeti otururken ~%0,6 tek çekirdektir.
 - **Tıklamalar alttaki pencereye geçer.** Pandanın çizmediği her yere tıklayabilirsin: tıklamayı yalnızca pandanın, tabelanın ve konuşma balonunun kendisi yakalar. Linux'ta bunun için çizilen karenin pikselleri saniyede birkaç kez okunur ve X11'in giriş şekli (input shape) ona göre ayarlanır (Chromium bu şekli pencere her taşındığında sıfırlar; panda yürürken her adımdan hemen sonra yeniden kurulur); çizimi sınırlayan pencere şekli ise hiçbir hareket kesilmesin diye geniş bir kutu olarak kalır. Windows ve macOS'ta sayfa, imlecin pandanın üstünde olup olmadığına bakarak tıklamayı alır ya da geçirir.
@@ -200,7 +200,8 @@ Pofuduk, 3D sahneyi ekran kartını yormadan çizer:
 
 | Durum | CPU (tek çekirdek) | Bütün CPU'ya oranla |
 |---|---|---|
-| Oyun oynarken, ziyaretçi varken (60 fps; iç içe KWin'de, bütün süreçler) | ~%11–12 | ~%0.35 |
+| Top ya da kuş uçarken (top sektirme, kuş avı, kuş ziyareti; iç içe KWin'de, bütün süreçler) | ~%8.5–9 (0.1.5'te ~%11.5–12) | ~%0.28 |
+| Ce-ee, kelebek ziyareti (30 fps; iç içe KWin'de, bütün süreçler) | ~%7–8.5 (0.1.5'te ~%11.5–13) | ~%0.25 |
 | Hareket ederken (yürüme, dans, tabelanın ilk 4 saniyesi) | ~%6.5 (önceki ölçüm) | ~%0.2 |
 | Kenarda ayak sallarken | ~%4.5 | ~%0.14 |
 | Tabelayı tutarken (ilk 4 saniyeden sonra) | ~%3.5 | ~%0.1 |
