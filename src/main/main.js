@@ -36,8 +36,16 @@ const SMOKE = process.argv.includes('--smoke');
   const needMesaEnv = useMesa && process.env.__EGL_VENDOR_LIBRARY_FILENAMES !== mesa;
   const onWayland = !!process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === 'wayland';
   const needX11 = onWayland && !process.argv.some(a => /^--ozone-platform(=|$)/.test(a));
-  if ((needMesaEnv || needX11) && !process.env.POFUDUK_REEXEC) {
-    const env = { ...process.env, POFUDUK_REEXEC: '1' };
+  // POFUDUK_REEXEC: when the restart below happened (ms). It only stops a second restart of that
+  // same start-up; a copy started by something this one launched (the AppImage updater) must not
+  // inherit it. Up to 0.1.4 it was "1" and was inherited: the updated copy then skipped the
+  // restart, came up as a Wayland window without --ozone-platform=x11 (in the middle of the
+  // screen, not on top, no window shape) and stayed like that. "1" and stale values count as unset.
+  const reexecAt = Number(process.env.POFUDUK_REEXEC);
+  const restarted = reexecAt > 1e12 && Math.abs(Date.now() - reexecAt) < 60_000;
+  delete process.env.POFUDUK_REEXEC;
+  if ((needMesaEnv || needX11) && !restarted) {
+    const env = { ...process.env, POFUDUK_REEXEC: String(Date.now()) };
     if (useMesa) Object.assign(env, { __GLX_VENDOR_LIBRARY_NAME: 'mesa', __EGL_VENDOR_LIBRARY_FILENAMES: mesa });
     // an AppImage is mounted only while its first process lives: restart the AppImage itself
     const exe = process.env.APPIMAGE || process.execPath;

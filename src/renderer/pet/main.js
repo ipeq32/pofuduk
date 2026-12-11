@@ -5,6 +5,7 @@ import { loadPanda, SignTexture } from './model.js';
 import { Wardrobe } from './accessories.js';
 import { Sounds } from '../shared/sounds.js';
 import { spriteMarkup, pose as spritePose, SIZE as SPRITE_SIZE } from './visitors.js';
+import { isDue, sleepFor } from './pacing.js';
 
 const api = window.pofuduk;
 const $ = (s) => document.querySelector(s);
@@ -103,8 +104,9 @@ function interacted() { st.lastInteraction = now(); if (st.sleeping) wake(true);
 
 function settingsFps() {
   const q = S?.appearance?.quality || 'balanced';
-  // [moving, idle, asleep, resting: idle with only the breathing going on]
-  return { saver: [20, 10, 5, 5], balanced: [30, 15, 8, 8], smooth: [60, 30, 12, 15] }[q] || [30, 15, 8, 8];
+  // [moving, idle, asleep, resting: idle with only the breathing going on, playing: a game or a
+  // visitor on screen (fast small things look choppy at 30 fps)]
+  return { saver: [20, 10, 5, 5, 30], balanced: [30, 15, 8, 8, 60], smooth: [60, 30, 12, 15, 60] }[q] || [30, 15, 8, 8, 60];
 }
 /** Idle and settled: the head has turned to where it looks, no blink, the ears are still. */
 function isResting(t) {
@@ -120,6 +122,7 @@ function isActive() {
 }
 
 function startAction(name, dur) {
+  wakeLoop();
   if (['dance', 'jump', 'spin', 'stretch'].includes(name)) endLedge();
   st.action = { name, start: now(), dur };
   if (name === 'spin') { spinVel = TAU * 1.6; sounds.play('whoosh'); }
@@ -298,7 +301,7 @@ function showPage(text, ms) {
     bubbleEl.hidden = true; bubbleVisible = false; needShape = true; inputDirty = true;
   }, dur);
   if (S?.voice?.tts !== 'off') { const ms2 = sounds.babble(text); st.talkUntil = now() + Math.min(ms2, 4000); }
-  needShape = true;
+  needShape = true; wakeLoop();                                   // the window shape must take the bubble in now
 }
 
 // DOM particles animated by our own frame loop (not CSS/WAAPI, which would tick at the
@@ -1186,7 +1189,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const tapped = game && part !== 'sign' ? gameTap(now()) : false;
   press = { sx: e.screenX, sy: e.screenY, cx: e.clientX, cy: e.clientY, t: now(), dragging: false, part, game: tapped,
     squeezeAt: part === 'cheek' && !tapped && !st.sign && !st.sleeping ? now() + 320 : 0 };
-  if (press.squeezeAt) schedule();                                // a resting panda draws rarely: wake the loop
+  wakeLoop();                                                       // a resting panda draws rarely
   samples.length = 0; shake.flips.length = 0; shake.x.leg = shake.y.leg = 0;
   interacted();
 });
@@ -1194,7 +1197,11 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (press && (e.buttons & 1)) {
     if (!press.dragging && Math.hypot(e.screenX - press.sx, e.screenY - press.sy) > 5) {
-      press.dragging = true; st.held = true; st.falling = false; endLedge(); st.squeezing = false; endGame(true);
+      press.dragging = true; st.held = true; st.falling = false; endLedge(); st.squeezing = false;
+      if (game) {                                                  // picked up (or shaken) in a game: that ends it
+        if (press.game && st.action?.name === 'catch') st.action = null;   // the jump this press began is called off
+        endGame(false, true);
+      }
       if (st.walking) api.invoke('pet:stop-walk');
       api.invoke('pet:drag-start', press.cx, press.cy);
       canvas.classList.add('dragging');
@@ -1264,7 +1271,7 @@ function release(e) {
     if (now() < st.dizzyUntil) say(pick(['Başım dönüyoor…', 'Dünya dönüyor mu?', 'Hiii… her yer dönüyor!', 'Lunapark mı burası?', 'Üç tane sen görüyorum…']), 2600);
     return;
   }
-  if (p.game) return;
+  if (p.game) { if (game?.kind === 'peek' && game.phase === 'cover') { game.score++; reveal(true); } return; }
   onClick(p.part);
 }
 canvas.addEventListener('pointerup', release);
@@ -1295,7 +1302,7 @@ function onClick(part) {
 function sprite(kind, { variant = 0, lane = null, step }) {
   const el = document.createElement('div');
   el.className = `p sprite ${kind}`; el.innerHTML = spriteMarkup(kind, variant); el.style.opacity = '0';
-  fx.appendChild(el); particles++; needShape = true;
+  fx.appendChild(el); particles++; needShape = true; wakeLoop();
   const [w, h] = SPRITE_SIZE[kind];
   const p = { el, sprite: kind, step, lane, w, h, x: -999, y: -999, flip: 1, rot: 0, sc: spriteScale(), ph: 0, t0: now(), last: now(), done: false, state: '' };
   live.push(p);
@@ -1342,7 +1349,7 @@ function birdVisit({ hunt = false } = {}) {
   const dir = Math.random() < 0.5 ? 1 : -1, end = dir > 0 ? W0 + 40 : -40;
   const base = clamp(head.y - (hunt ? rand(0, 160) : rand(25, 85)) * s, 30, head.y);
   const speed = (hunt ? rand(150, 240) : rand(110, 160)) * s;
-  return sprite('bird', { variant: Math.floor(Math.random() * 3), lane: { x0: 0, y0: base - 40 * s, x1: W0, y1: base + 40 * s }, step: (p, t, dt) => {
+  const b = sprite('bird', { variant: Math.floor(Math.random() * 3), lane: { x0: 0, y0: base - 40 * s, x1: W0, y1: base + 40 * s }, step: (p, t, dt) => {
     p.ph += dt * (p.state === 'held' ? 2 : p.state === '' ? 15 : 28);
     if (p.state === '') {
       if (p.x < -900) p.x = -dir * 40 + (dir > 0 ? 0 : W0);
@@ -1358,6 +1365,8 @@ function birdVisit({ hunt = false } = {}) {
       if (p.y < -50 || p.x < -60 || p.x > W0 + 60) p.done = true;
     }
   } });
+  b.hunt = hunt;
+  return b;
 }
 function letGo(bird, state) {
   if (!bird || bird.done) return;
@@ -1457,9 +1466,9 @@ function actionEnded(name) {
 // ---- games: played by clicking the panda ----------------------------------------------------
 let game = null;
 const GAMES = {
-  ball: { name: 'Top sektirme', intro: 'Top sektirelim! Top kafama düşerken bana tıkla, zıplayıp kafa atayım 🏐' },
-  birds: { name: 'Kuş avı', intro: 'Kuş avı! Bir kuş tepemden geçerken bana tıkla, zıplayıp yakalayayım 🐦' },
-  peek: { name: 'Ce-ee', intro: 'Ce-ee oynayalım! Gözlerimi kapatınca bana tıkla, beni bul 🙈' },
+  ball: { name: 'Top sektirme', intro: 'Top sektirelim! Top kafama düşerken bana tıkla, zıplayıp kafa atayım 🏐 Bitirmek için beni salla.' },
+  birds: { name: 'Kuş avı', intro: 'Kuş avı! Bir kuş tepemden geçerken bana tıkla, zıplayıp yakalayayım 🐦 Bitirmek için beni salla.' },
+  peek: { name: 'Ce-ee', intro: 'Ce-ee oynayalım! Gözlerimi kapatınca bana tıkla, beni bul 🙈 Bitirmek için beni salla.' },
 };
 const best = (k) => Number(localStorage.getItem(`pofuduk-best-${k}`) || 0);
 function startGame(kind) {
@@ -1470,18 +1479,23 @@ function startGame(kind) {
   if (st.sign) dismissSign(false);
   endLedge(); st.action = null; st.catch = null;
   game = { kind, start: now(), score: 0, round: 0, phase: 'intro', next: now() + 2600, tapAt: -1e9 };
-  say(GAMES[kind].intro, 3200); sounds.play('approval');
+  say(GAMES[kind].intro, 4200); sounds.play('approval');
   if (kind === 'birds') game.until = now() + 2600 + 30000;
 }
-function endGame(quiet) {
+// quiet: no words (the game gave way to something else); stopped: the user grabbed or shook the
+// panda to end it, which it says at once, while still held
+function endGame(quiet, stopped = false) {
   const g = game; if (!g) return;
   game = null;
-  for (const p of live) if (p.sprite === 'ball') p.done = true;
+  // the ball goes; the game's birds still flying by fly off, so nothing looks like it goes on
+  for (const p of live) { if (p.sprite === 'ball') p.done = true; else if (p.hunt && p.state === '') letGo(p, 'flee'); }
   if (quiet) return;
   const key = g.kind, old = best(key), rec = g.score > old;
   if (rec) localStorage.setItem(`pofuduk-best-${key}`, String(g.score));
   const unit = { ball: 'kere sektirdik', birds: 'kuş yakaladık', peek: 'kere beni buldun' }[key];
-  const line = g.score === 0 ? pick(['Olsun, bir daha oynarız! 😄', 'Isınma turuydu bu 😅']) : `${g.score} ${unit}! ${rec && old > 0 ? 'Yeni rekor! 🏆' : rec ? '🎉' : `(rekor: ${old})`}`;
+  const score = `${g.score} ${unit}! ${rec && old > 0 ? 'Yeni rekor! 🏆' : rec ? '🎉' : `(rekor: ${old})`}`;
+  if (stopped) { say(g.score === 0 ? 'Tamam, oyunu bitirdik 👋' : `Oyun bitti! ${score}`, 2600); return; }
+  const line = g.score === 0 ? pick(['Olsun, bir daha oynarız! 😄', 'Isınma turuydu bu 😅']) : score;
   setTimeout(() => say(line, 3600), 500);
   if (g.score >= 5 || (rec && old > 0)) { setTimeout(() => confetti(30), 500); happy(1800); }
 }
@@ -1497,10 +1511,7 @@ function gameTap(ms) {
     reach(b || null, 1);
     return true;
   }
-  if (g.kind === 'peek') {
-    if (g.phase === 'cover') { g.score++; reveal(true); }
-    return true;
-  }
+  if (g.kind === 'peek') return true;          // counted when the button comes up (see release): a grab is not a find
   return false;
 }
 function reveal(found) {
@@ -1591,6 +1602,7 @@ function touch(part, t) {
 // ---------------------------------------------------------------------------------------------
 api.on('pet:command', (m) => {
   if (!m || typeof m !== 'object') return;
+  wakeLoop();
   switch (m.type) {
     case 'pause': {
       paused = !!m.on; clearTimeout(loopTimer);
@@ -1615,6 +1627,7 @@ api.on('pet:command', (m) => {
   }
 });
 api.on('pet:event', (m) => {
+  if (m?.type !== 'viewport') wakeLoop();
   if (m.type === 'viewport') {
     if (m.seat === 'window' && VP.seat !== 'window') st.seatLeaveAt = now() + rand(70000, 160000) * activityScale();
     Object.assign(VP, { l: m.l, t: m.t, r: m.r, b: m.b, ledge: !!m.ledge, seat: m.seat || null });
@@ -1687,8 +1700,10 @@ async function applySettings(s) {
 // main loop
 // ---------------------------------------------------------------------------------------------
 let last = now(), loopTimer = null, frames = 0, paused = false;
-function frame() {
-  const t = now(); const dt = Math.min(0.1, (t - last) / 1000); last = t;
+let lastDraw = -1e9, nextAt = 0, tickPending = false;
+// ts: the display tick this frame is drawn on (see pacing.js)
+function frame(ts = now()) {
+  const t = now(); const dt = Math.min(0.1, Math.max(0, ts - last) / 1000); last = ts; lastDraw = ts;
   animate(dt);
   renderer.render(scene, camera);
   if (live.length) updateParticles();
@@ -1700,15 +1715,32 @@ function frame() {
 }
 function schedule() {
   if (paused) return;
-  const [active, idle, sleep, rest] = settingsFps();
+  const [active, idle, sleep, rest, play] = settingsFps();
   // dangling legs swing slowly: between the idle and the active rate is smooth enough
-  const t = now(), resting = !isActive() && isResting(t);
-  const fps = resting ? rest : isActive() ? active : st.sleeping ? sleep : st.ledge ? Math.round((active + idle) / 2) : idle;
-  let wait = 1000 / fps - 4;
+  const t = now(), moving = isActive(), resting = !moving && isResting(t);
+  const fps = resting ? rest : moving ? (game || live.some(p => p.sprite) ? play : active) : st.sleeping ? sleep : st.ledge ? Math.round((active + idle) / 2) : idle;
+  let at = lastDraw + 1000 / fps;
   // resting, only breathing shows: few frames, but one right when the next blink or glance is due
-  if (resting) wait = Math.max(12, Math.min(wait, st.nextBlink - t, st.nextLook - t));
+  if (resting) at = Math.max(lastDraw + 12, Math.min(at, st.nextBlink, st.nextLook));
+  nextAt = at;
   clearTimeout(loopTimer);
-  loopTimer = setTimeout(() => requestAnimationFrame(frame), Math.max(0, wait));
+  loopTimer = setTimeout(watchTicks, sleepFor(t, at));
+}
+function watchTicks() {
+  loopTimer = null;
+  if (!tickPending && !paused) { tickPending = true; requestAnimationFrame(tick); }
+}
+function tick(ts) {
+  tickPending = false;
+  if (paused) return;
+  if (isDue(ts, nextAt)) frame(ts);
+  else { tickPending = true; requestAnimationFrame(tick); }
+}
+// Something started (a click, a message, a visitor) while the panda rested, with the next frame
+// up to ~120 ms away: draw on the next tick instead, so it reacts at once.
+function wakeLoop() {
+  if (paused || nextAt - now() < 34) return;
+  nextAt = now(); clearTimeout(loopTimer); watchTicks();
 }
 function bubbleAnchorPx() {
   const h = headTopPx();
@@ -1775,7 +1807,7 @@ async function start() {
   setInterval(lifeTick, 1000);
   setTimeout(() => { if (!st.sleeping) { say(pick(['Merhaba! Ben ' + S.general.name + ' 🐼', 'Selam! Buradayım 🎋', 'Pofi geldi!']), 3200); happy(1200); } }, 900);
   if (state.busy) st.status = 'working';
-  window.__pofuduk = { st, doAction, celebrate, say, sounds, frames: () => frames, source: loaded.source, debug: { THREE, camera, N, VP, L, SIGN, SIGN_ARM, shape: () => lastShape, pace: () => ({ active: isActive(), resting: isResting(now()), earV: earSpring.v, look: { ...lookCur }, want: { ...st.look }, W: Object.fromEntries(Object.entries(W).filter(([, v]) => v > 0.001)) }) } };
+  window.__pofuduk = { st, doAction, celebrate, say, sounds, frames: () => frames, source: loaded.source, debug: { THREE, camera, N, VP, L, SIGN, SIGN_ARM, shape: () => lastShape, game: () => game && { kind: game.kind, phase: game.phase, score: game.score }, pace: () => ({ active: isActive(), resting: isResting(now()), earV: earSpring.v, look: { ...lookCur }, want: { ...st.look }, W: Object.fromEntries(Object.entries(W).filter(([, v]) => v > 0.001)) }) } };
 }
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = now(); schedule(); } else clearTimeout(loopTimer); });

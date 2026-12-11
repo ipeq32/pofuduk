@@ -155,10 +155,20 @@ const PAGES = {
         })(),
         row('Sallanma hassasiyeti', 'Ne kadar sallayınca başı dönsün?', select('behavior.shakeSensitivity', [['low', 'Az'], ['normal', 'Normal'], ['high', 'Çok']])),
         row('Ziyaretçiler', 'Arada bir bir kuş uçup geçer (panda yakalamaya çalışır), baharla yazın kelebek burnuna konar, kışın kar yağar. Hepsi uydurma; bilgisayardan bir şey okunmaz.', toggle('behavior.visitors')),
-        row('Oyunlar', 'Sağ tık menüsünde Oyna altında: Top sektirme, Kuş avı, Ce-ee. Oyun sırasında pandaya tıklayarak oynarsın.', toggle('behavior.games')),
+        row('Oyunlar', 'Sağ tık menüsünde Oyna altında: Top sektirme, Kuş avı, Ce-ee. Oyun sırasında pandaya tıklayarak oynarsın; bitirmek için pandayı tutup salla.', toggle('behavior.games', () => render())),
       ),
-      card('Dene', null, h('div', { class: 'buttons' }, act('dance', 'Dans 💃'), act('wave', 'El salla 👋'), act('jump', 'Zıpla'), act('eat', 'Bambu ye 🎋'), act('spin', 'Dön'), act('celebrate', 'Kutla 🎉'), act('sleep', 'Uyu 💤'), act('wake', 'Uyan')),
-        h('div', { class: 'buttons' }, act('visit:bird', 'Kuş 🐦'), act('visit:butterfly', 'Kelebek 🦋'), act('visit:snow', 'Kar ❄️'), act('game:ball', 'Top sektirme 🏐'), act('game:birds', 'Kuş avı'), act('game:peek', 'Ce-ee 🙈'))),
+      card('Dene', null,
+        h('div', { class: 'try' }, h('div', { class: 'try-h' }, 'Hareketler'),
+          h('div', { class: 'buttons' }, act('dance', 'Dans 💃'), act('wave', 'El salla 👋'), act('jump', 'Zıpla'), act('eat', 'Bambu ye 🎋'), act('spin', 'Dön'), act('celebrate', 'Kutla 🎉'), act('sleep', 'Uyu 💤'), act('wake', 'Uyan'))),
+        h('div', { class: 'try' }, h('div', { class: 'try-h' }, 'Ziyaretçiler'),
+          h('div', { class: 'buttons' }, act('visit:bird', 'Kuş 🐦'), act('visit:butterfly', 'Kelebek 🦋'), act('visit:snow', 'Kar ❄️')))),
+      // the playable ones on their own: they wait for clicks on the panda, the ones above just run
+      card('Oyna', S.behavior.games === false
+        ? 'Oyunlar kapalı. Açmak için yukarıdaki <b>Oyunlar</b> anahtarını kullan.'
+        : 'Bir oyun seç, sonra pandaya tıklayarak oyna. Bitirmek için pandayı tutup salla.',
+        h('div', { class: 'buttons' }, ...[['game:ball', 'Top sektirme 🏐'], ['game:birds', 'Kuş avı 🐦'], ['game:peek', 'Ce-ee 🙈']].map(([a, l]) => {
+          const b = act(a, l); b.classList.add('primary'); b.disabled = S.behavior.games === false; return b;
+        }))),
     ];
   },
 

@@ -154,11 +154,12 @@ class Updater {
     fs.renameSync(temp, dest);
     if (dest !== old) fs.rmSync(old, { force: true });
     const env = { ...process.env, POFUDUK_PID: String(process.pid), POFUDUK_NEW: dest };
-    for (const k of ['APPIMAGE', 'APPDIR', 'ARGV0', 'OWD']) delete env[k];
+    for (const k of ['APPIMAGE', 'APPDIR', 'ARGV0', 'OWD', 'POFUDUK_REEXEC']) delete env[k];
+    // the pet needs X11 (XWayland under Wayland); with the flag the new copy need not restart itself for it
     spawn('/bin/bash', ['-c', [
       'for f in /proc/$$/fd/*; do n=${f##*/}; [ "$n" -gt 2 ] 2>/dev/null && eval "exec $n>&-"; done',
       'while kill -0 "$POFUDUK_PID" 2>/dev/null; do sleep 0.3; done',
-      'unset POFUDUK_PID; exec "$POFUDUK_NEW"',
+      'unset POFUDUK_PID; exec "$POFUDUK_NEW" --ozone-platform=x11',
     ].join('\n')], { detached: true, stdio: 'ignore', cwd: '/', env }).unref();
     setImmediate(() => app.quit());
     return this.state;

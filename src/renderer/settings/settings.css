@@ -95,6 +95,9 @@ table.log td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-
 table.log td.code { font-family: var(--mono); font-size: 11px; color: var(--ink-2); word-break: break-all; }
 .ok { color: var(--bamboo-2); font-weight: 900; } .bad { color: var(--danger); font-weight: 900; }
 .buttons { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 0 14px; }
+.try + .try { border-top: 1px solid var(--line); }
+.try-h { font-size: 12px; font-weight: 900; color: var(--ink-2); padding: 12px 0 0; }
+.try .buttons { padding-top: 8px; }
 .about { text-align: center; padding: 20px; }
 .about .big { font-size: 64px; }
 .about p { color: var(--ink-2); font-size: 13px; line-height: 1.6; max-width: 520px; margin: 8px auto; }

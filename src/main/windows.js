@@ -104,6 +104,11 @@ class Windows {
     this.pet.once('ready-to-show', () => { this.pet.showInactive(); this.sendViewport(true); this.onPetReady?.(); setTimeout(() => this.reseat(), 1500); });
     this.pet.on('closed', () => { this.pet = null; });
     this.pet.webContents.on('did-finish-load', () => this.sendViewport(true)); // also after a reload
+    // Linux/X11: after every move and resize Chromium sets the window's input shape back to the
+    // whole window (its own input region, sent with each bounds change), so the empty space
+    // around the panda took clicks while it walked, and after it stopped until its drawing
+    // changed. The panda's shape goes back right after (a timer: inside the event is too early).
+    if (IS_LINUX) for (const ev of ['move', 'resize']) this.pet.on(ev, () => this.restoreInput());
     // backgroundThrottling is off (so timers keep running while unfocused), which also means
     // the page never sees itself as hidden: tell it to stop drawing while the window is hidden.
     this.pet.on('hide', () => this.pet?.webContents.send('pet:command', { type: 'pause', on: true }));
@@ -119,6 +124,23 @@ class Windows {
     const out = await this.setInputShape(this.pet, rects, dpr);
     if (out) this.inputRects = out;
     return this.x11 !== false;
+  }
+
+  restoreInput() {
+    if (!this.x11 || !this.inputRects) return;
+    if (!this.inputTimer) this.inputTimer = setTimeout(() => { this.inputTimer = null; this.sendInput(); }, 0);
+    // once the window has stopped: if X still has the whole window, Chromium's reset came last
+    clearTimeout(this.inputCheck);
+    this.inputCheck = setTimeout(async () => {
+      const win = this.pet;
+      if (!win || win.isDestroyed() || !this.x11 || !this.inputRects) return;
+      const got = await this.x11.getShape(xidOf(win), SK_INPUT).catch(() => null), mine = this.inputRects[0];
+      if (got?.length === 1 && got[0][0] === 0 && got[0][1] === 0 && !(mine && mine[0] === 0 && mine[1] === 0)) this.sendInput();
+    }, 300);
+  }
+  sendInput() {
+    const win = this.pet;
+    if (win && !win.isDestroyed() && this.x11 && this.inputRects) this.x11.setInputShape(xidOf(win), this.inputRects).catch(() => {});
   }
 
   // Linux/X11: an input shape for win from rects in its page's CSS px (dpr: X pixels per CSS px).
