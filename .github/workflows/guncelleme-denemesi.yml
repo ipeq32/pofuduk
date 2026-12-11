@@ -96,7 +96,7 @@ jobs:
           echo "menu before: $(grep -m1 '^Exec=' ~/.local/share/applications/pofuduk.desktop)"
           old=$(pgrep -f 'Pofuduk-0.1.80-linux-x86_64.AppImage --settings' | tr '\n' ' '); echo "old processes: $old"
           node .github/guncelleme/update.mjs 9333 0.1.81
-          for i in $(seq 60); do sleep 2; ua=$(curl -s -m 3 http://127.0.0.1:9333/json/version | grep -o 'ofuduk/[0-9.]*'); [ "$ua" = ofuduk/0.1.81 ] && break; done
+          for i in $(seq 60); do sleep 2; ua=$(curl -s -m 3 http://127.0.0.1:9333/json/version | grep -o 'ofuduk/[0-9.]*' || true); [ "$ua" = ofuduk/0.1.81 ] && break; done
           sleep 5     # the new copy points the menu entry at itself as it starts
           echo "files: $(ls ~/Apps | tr '\n' ' '), running: $ua"; ps -eo pid,etimes,args | grep -i '[p]ofuduk' | grep -v 'type=' | cut -c1-120
           echo "menu after: $(grep -m1 '^Exec=' ~/.local/share/applications/pofuduk.desktop)"
@@ -115,7 +115,7 @@ jobs:
           node .github/guncelleme/cdp.mjs 9333 settings/index.html 'true' >/dev/null
           old=$(pgrep -f 'Pofuduk.AppImage --settings' | tr '\n' ' '); echo "old processes: $old"
           node .github/guncelleme/update.mjs 9333 0.1.81
-          for i in $(seq 60); do sleep 2; ua=$(curl -s -m 3 http://127.0.0.1:9333/json/version | grep -o 'ofuduk/[0-9.]*'); [ "$ua" = ofuduk/0.1.81 ] && break; done
+          for i in $(seq 60); do sleep 2; ua=$(curl -s -m 3 http://127.0.0.1:9333/json/version | grep -o 'ofuduk/[0-9.]*' || true); [ "$ua" = ofuduk/0.1.81 ] && break; done
           echo "files: $(ls ~ | grep -i appimage | tr '\n' ' '), running: $ua"
           for p in $old; do kill -0 $p 2>/dev/null && { echo "old process $p still running"; exit 1; }; done
           [ "$ua" = ofuduk/0.1.81 ] && [ -x ~/Pofuduk.AppImage ] && [ -z "$(ls ~ | grep -i 'Pofuduk-0.1.8')" ] || { tail -30 app2.log; exit 1; }
@@ -152,7 +152,7 @@ jobs:
           node .github/guncelleme/cdp.mjs 9333 settings/index.html 'true' >/dev/null
           old=$(pgrep -o -f '^/opt/Pofuduk/pofuduk'); echo "old main process: $old"
           node .github/guncelleme/update.mjs 9333 0.1.81
-          for i in $(seq 60); do sleep 2; ua=$(curl -s -m 3 http://127.0.0.1:9333/json/version | grep -o 'ofuduk/[0-9.]*'); [ "$ua" = ofuduk/0.1.81 ] && break; done
+          for i in $(seq 60); do sleep 2; ua=$(curl -s -m 3 http://127.0.0.1:9333/json/version | grep -o 'ofuduk/[0-9.]*' || true); [ "$ua" = ofuduk/0.1.81 ] && break; done
           echo "after: package $(dpkg-query -W -f '${Version}' pofuduk), running: $ua, old process still there: $(kill -0 $old 2>/dev/null && echo yes || echo no)"
           [ "$(dpkg-query -W -f '${Version}' pofuduk)" = 0.1.81 ] && [ "$ua" = ofuduk/0.1.81 ] && ! kill -0 $old 2>/dev/null \
             && grep -q '"name": "Deneme"' ~/.config/pofuduk/settings.json || { tail -30 app.log; exit 1; }
