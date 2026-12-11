@@ -5,7 +5,7 @@ import { loadPanda, SignTexture } from './model.js';
 import { Wardrobe } from './accessories.js';
 import { Sounds } from '../shared/sounds.js';
 import { spriteMarkup, pose as spritePose, SIZE as SPRITE_SIZE } from './visitors.js';
-import { isDue, sleepFor } from './pacing.js';
+import { isDue, sleepFor, refreshPeriod } from './pacing.js';
 
 const api = window.pofuduk;
 const $ = (s) => document.querySelector(s);
@@ -1700,7 +1700,8 @@ async function applySettings(s) {
 // main loop
 // ---------------------------------------------------------------------------------------------
 let last = now(), loopTimer = null, frames = 0, paused = false;
-let lastDraw = -1e9, nextAt = 0, tickPending = false;
+let lastDraw = -1e9, nextAt = 0, tickPending = false, prevTick = 0;
+const refresh = refreshPeriod();
 // ts: the display tick this frame is drawn on (see pacing.js)
 function frame(ts = now()) {
   const t = now(); const dt = Math.min(0.1, Math.max(0, ts - last) / 1000); last = ts; lastDraw = ts;
@@ -1728,13 +1729,16 @@ function schedule() {
 }
 function watchTicks() {
   loopTimer = null;
-  if (!tickPending && !paused) { tickPending = true; requestAnimationFrame(tick); }
+  if (!tickPending && !paused) { tickPending = true; prevTick = 0; requestAnimationFrame(tick); }
 }
 function tick(ts) {
   tickPending = false;
   if (paused) return;
-  if (isDue(ts, nextAt)) frame(ts);
-  else { tickPending = true; requestAnimationFrame(tick); }
+  if (prevTick) refresh.add(ts - prevTick, ts);                     // back-to-back ticks: one refresh apart
+  if (isDue(ts, nextAt, refresh.value)) {
+    prevTick = 0; frame(ts);
+    if (refresh.stale(ts)) requestAnimationFrame((t2) => refresh.add(t2 - ts, t2));
+  } else { prevTick = ts; tickPending = true; requestAnimationFrame(tick); }
 }
 // Something started (a click, a message, a visitor) while the panda rested, with the next frame
 // up to ~120 ms away: draw on the next tick instead, so it reacts at once.

@@ -330,8 +330,14 @@ class Windows {
     if (!this.pet || this.seat || this.drag || this.walk || this.fall || this.leap) return;
     const L = this.layout(); const [x, y] = this.bodyPos();
     if (Math.abs(y - this.groundY()) <= 3) return;
-    const hit = seatAt((await this.seats(0)) || [], x + L.bw / 2, y + L.bh - L.gp, { dy: 4 });
-    if (hit && !this.seat && !this.drag) this.sitOn(hit.seat, x + L.bw / 2, false);
+    const seats = await this.seats(0);
+    if (this.seat || this.drag || this.walk || this.fall || this.leap) return;
+    const hit = seatAt(seats || [], x + L.bw / 2, y + L.bh - L.gp, { dy: 4 });
+    if (hit) { this.sitOn(hit.seat, x + L.bw / 2, false); return; }
+    // in mid-air with gravity on (the window it sat on has gone, or a copy that ran as a Wayland
+    // window, which cannot learn its position, saved the top-left corner): down to the ground.
+    // Not when the windows could not be read: it may be sitting on one.
+    if (seats && this.settings.get().behavior.gravity) this.dropToGround(0, seats);
   }
   // while sitting: ride along when the window moves, jump down when it goes away or gets covered
   async checkSeat() {
