@@ -1,8 +1,11 @@
 # In-app updates, end to end, without publishing anything: two builds of this commit (0.1.80 and
 # 0.1.81), the older one installed, a local server playing the newest GitHub release with the
 # newer one, then the settings page's "check" and "update" (src/main/updater.js) driven over the
-# debugging port. Passes when 0.1.81 is installed, the old process has exited, the running app
-# answers as 0.1.81 (Electron puts the version in its user agent) and the settings survived.
+# debugging port. Passes when 0.1.81 is installed, the old process has exited, a new one runs
+# 0.1.81 (Electron puts the version in its user agent; where the system starts the new copy
+# without this environment, Windows and macOS, a new process of the updated file) and the
+# settings survived. linux-deb-refused: the admin password is refused, so 0.1.80 must keep running
+# and say so.
 name: Güncelleme denemesi
 
 on:
@@ -47,17 +50,18 @@ jobs:
           $old = Start-Process $exe -ArgumentList '--settings' -PassThru
           node .github/guncelleme/update.mjs 9333 0.1.81
           if ($LASTEXITCODE) { exit 1 }
-          $ua = ''
-          for ($i = 0; $i -lt 90; $i++) {
+          # the installer starts the new copy through the Windows shell, without this environment
+          # (no debugging port): it is the Pofuduk.exe process other than the old one
+          $new = $null
+          for ($i = 0; $i -lt 90 -and -not $new; $i++) {
             Start-Sleep 2
-            try { $ua = (Invoke-RestMethod http://127.0.0.1:9333/json/version -TimeoutSec 3).'User-Agent' } catch { $ua = '' }
-            if ($ua -match 'ofuduk/0\.1\.81') { break }
+            $new = Get-CimInstance Win32_Process -Filter "Name = 'Pofuduk.exe'" | Where-Object { $_.ProcessId -ne $old.Id -and $_.ExecutablePath -eq $exe -and $_.CommandLine -notmatch '--type=' } | Select-Object -First 1
           }
           $v = (Get-Item $exe -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
           $oldGone = -not (Get-Process -Id $old.Id -ErrorAction SilentlyContinue)
           $kept = Select-String -Path "$env:APPDATA\pofuduk\settings.json" -Pattern '"name": "Deneme"' -Quiet
-          "after: file version $v, running $ua, old process gone $oldGone, settings kept $kept, desktop shortcut back $(Test-Path $lnk)"
-          if (-not ($v -like '0.1.81*') -or -not ($ua -match 'ofuduk/0\.1\.81') -or -not $oldGone -or -not $kept -or (Test-Path $lnk)) { exit 1 }
+          "after: file version $v, new process $($new.ProcessId) ($($new.CommandLine)), old process gone $oldGone, settings kept $kept, desktop shortcut back $(Test-Path $lnk)"
+          if (-not ($v -like '0.1.81*') -or -not $new -or -not $oldGone -or -not $kept -or (Test-Path $lnk)) { exit 1 }
 
   linux-appimage:
     runs-on: ubuntu-latest
@@ -82,6 +86,7 @@ jobs:
           POFUDUK_GPU: software
         run: |
           mkdir -p ~/Apps && cp distA/Pofuduk-0.1.80-linux-x86_64.AppImage ~/Apps/ && chmod +x ~/Apps/*.AppImage
+          cp distA/Pofuduk-0.1.80-linux-x86_64.AppImage ~/Pofuduk.AppImage && chmod +x ~/Pofuduk.AppImage    # for the next step
           (cd distB && python3 -m http.server 8123 --bind 127.0.0.1 >/dev/null 2>&1 &)
           mkdir -p ~/.config/pofuduk && echo '{"version": 1, "general": {"name": "Deneme"}}' > ~/.config/pofuduk/settings.json
           Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 & export DISPLAY=:99; sleep 1
@@ -99,6 +104,21 @@ jobs:
           [ "$ua" = ofuduk/0.1.81 ] && [ -f ~/Apps/Pofuduk-0.1.81-linux-x86_64.AppImage ] && [ ! -e ~/Apps/Pofuduk-0.1.80-linux-x86_64.AppImage ] \
             && grep -q '^Exec=.*Pofuduk-0.1.81' ~/.local/share/applications/pofuduk.desktop \
             && grep -q '"name": "Deneme"' ~/.config/pofuduk/settings.json || { tail -30 app.log; exit 1; }
+
+      - name: The same under a name without a version (kept as it is)
+        env:
+          POFUDUK_GPU: software
+          DISPLAY: ':99'
+        run: |
+          pkill -f '/tmp/.mount_Pofudu' || true; sleep 2
+          ~/Pofuduk.AppImage --settings > app2.log 2>&1 &
+          node .github/guncelleme/cdp.mjs 9333 settings/index.html 'true' >/dev/null
+          old=$(pgrep -f 'Pofuduk.AppImage --settings' | tr '\n' ' '); echo "old processes: $old"
+          node .github/guncelleme/update.mjs 9333 0.1.81
+          for i in $(seq 60); do sleep 2; ua=$(curl -s -m 3 http://127.0.0.1:9333/json/version | grep -o 'ofuduk/[0-9.]*'); [ "$ua" = ofuduk/0.1.81 ] && break; done
+          echo "files: $(ls ~ | grep -i appimage | tr '\n' ' '), running: $ua"
+          for p in $old; do kill -0 $p 2>/dev/null && { echo "old process $p still running"; exit 1; }; done
+          [ "$ua" = ofuduk/0.1.81 ] && [ -x ~/Pofuduk.AppImage ] && [ -z "$(ls ~ | grep -i 'Pofuduk-0.1.8')" ] || { tail -30 app2.log; exit 1; }
 
   linux-deb:
     runs-on: ubuntu-latest
@@ -136,6 +156,38 @@ jobs:
           echo "after: package $(dpkg-query -W -f '${Version}' pofuduk), running: $ua, old process still there: $(kill -0 $old 2>/dev/null && echo yes || echo no)"
           [ "$(dpkg-query -W -f '${Version}' pofuduk)" = 0.1.81 ] && [ "$ua" = ofuduk/0.1.81 ] && ! kill -0 $old 2>/dev/null \
             && grep -q '"name": "Deneme"' ~/.config/pofuduk/settings.json || { tail -30 app.log; exit 1; }
+
+  linux-deb-refused:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tools (polkit without a rule and no agent to ask, so pkexec is refused)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb pkexec polkitd
+      - name: Build 0.1.80 and 0.1.81
+        run: |
+          npx electron-builder --linux deb --x64 --publish never -c.extraMetadata.version=0.1.80 -c.directories.output=distA
+          npx electron-builder --linux deb --x64 --publish never -c.extraMetadata.version=0.1.81 -c.directories.output=distB
+      - name: Update refused, 0.1.80 keeps running and says so
+        env:
+          POFUDUK_GPU: software
+        run: |
+          sudo apt-get install -y ./distA/Pofuduk-0.1.80-linux-amd64.deb
+          (cd distB && python3 -m http.server 8123 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 & export DISPLAY=:99; sleep 1
+          pofuduk --settings > app.log 2>&1 &
+          node .github/guncelleme/cdp.mjs 9333 settings/index.html 'true' >/dev/null
+          old=$(pgrep -o -f '^/opt/Pofuduk/pofuduk'); echo "old main process: $old"
+          node .github/guncelleme/update.mjs 9333 0.1.81
+          sleep 5
+          state=$(node .github/guncelleme/cdp.mjs 9333 settings/index.html 'window.pofuduk.invoke("app:state").then(s => s.update)' 20)
+          echo "state: $state"
+          echo "package $(dpkg-query -W -f '${Version}' pofuduk), old process running: $(kill -0 $old 2>/dev/null && echo yes || echo no)"
+          [ "$(dpkg-query -W -f '${Version}' pofuduk)" = 0.1.80 ] && kill -0 $old && echo "$state" | grep -q '"status":"error"' || { tail -30 app.log; exit 1; }
 
   mac:
     runs-on: macos-latest

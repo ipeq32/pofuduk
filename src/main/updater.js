@@ -220,8 +220,11 @@ function friendly(e) {
   const m = String(e?.message || e || '');
   if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|net::/i.test(m)) return 'İnternete ulaşılamadı.';
   if (/sha512|checksum/i.test(m)) return 'İndirilen dosya doğrulanamadı.';
-  if (/pkexec|sudo|authoriz|Not authorized|dismissed|126|127/i.test(m)) return 'Yönetici izni alınamadı. İstersen dosyayı indirme sayfasından kurabilirsin.';
-  if (/404|Cannot find channel|latest.*\.yml/i.test(m)) return 'Bu sistem için güncelleme bilgisi bulunamadı.';
+  // pkexec exits with 126/127 when the password is refused or no one could be asked; any other
+  // code is the package manager's own
+  if (/not authorized|authentication agent|dismissed|exited with code (126|127)\b/i.test(m)) return 'Yönetici izni alınamadı. İstersen dosyayı indirme sayfasından kurabilirsin.';
+  if (/exited with code \d+/i.test(m)) return `Kurulum tamamlanamadı (${m.match(/exited with code (\d+)/i)[0].replace('exited with code', 'çıkış kodu')}). İstersen dosyayı indirme sayfasından kurabilirsin.`;
+  if (/\b404\b|Cannot find channel|latest[-a-z]*\.yml/i.test(m)) return 'Bu sistem için güncelleme bilgisi bulunamadı.';
   return m.split('\n')[0].slice(0, 200) || 'Bilinmeyen hata.';
 }
 
