@@ -26,9 +26,10 @@ jobs:
         run: |
           git worktree add ..\once origin/guncelleme 2>&1 | Out-Null
           cmd /c mklink /J ..\once\node_modules node_modules | Out-Null
+          $electron = (Resolve-Path node_modules\electron\dist\electron.exe).Path
           $results = @()
           foreach ($run in @(@{ Label = 'before (guncelleme)'; Dir = (Resolve-Path ..\once).Path }, @{ Label = 'after (this commit)'; Dir = $PWD.Path })) {
-            $p = Start-Process node_modules\electron\dist\electron.exe -ArgumentList '.' -WorkingDirectory $run.Dir -PassThru
+            $p = Start-Process $electron -ArgumentList '.' -WorkingDirectory $run.Dir -PassThru
             Start-Sleep 15
             $results += & .github\gorev-cubugu\zsira.ps1 -Label $run.Label
             Get-Process electron -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
