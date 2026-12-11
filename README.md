@@ -24,6 +24,8 @@ Pofuduk Linux, Windows ve macOS için paketlenir. Kurulum dosyalarını `.github
 
 İlk açılışta panda ekranın sağ altına, görev çubuğunun (macOS'ta Dock'un) üstüne oturur. Tepside (macOS'ta menü çubuğunda) simgesi çıkar. **Ayarlar → Genel** bölümünden oturum açılınca kendiliğinden başlatılabilir; varsayılan olarak kapalıdır.
 
+**Güncelleme.** 0.1.3 ile birlikte Pofuduk yeni sürümü kendisi bulur. Panda yeni sürümü bir kez söyler, sağ tık menüsünde ve tepside **Güncelle** çıkar. Windows kurulumunda, Uygulamalar klasöründeki macOS uygulamasında, AppImage'da ve .deb paketinde dosyayı indirir, doğrular, kurar ve yeniden açılır; .deb'de yönetici şifresi sorulur. .rpm'de indirme sayfasını açar. Denetim **Ayarlar → Hakkında** bölümünden kapatılır. Açıkken günde birkaç kez GitHub'daki son sürümün bilgi dosyasını okur; bununla bir şey gönderilmez. 0.1.2 ve öncesinden bir kez elle güncellemek gerekir.
+
 ### Komut satırı
 
 ```bash
@@ -81,6 +83,7 @@ Sürüm çıkarmak için depoyu GitHub'a gönderip `v0.1.0` gibi bir etiket itme
 | **Sev** | Fareyi başında gezdirince kalpler çıkar. |
 | **Tıkla** | Tıklayınca kıkırdar, kulaklarını oynatır ya da el sallar. Çok tıklarsan "Çok gıdıklandım!" der. Çift tık sohbeti, sağ tık menüyü açar. Tabelayı tutarken tıklarsan tabelayı indirir. |
 | **Kendi hayatı** | Canı sıkılınca ekranın altında dolaşır, esner, gerinir, bambu yer (ısırır, çiğner, kırıntılar saçılır), dans eder. Alttaki panelin ya da bir pencerenin üstündeyse ara sıra kenarına oturup ayaklarını sallar. Arada bir yakındaki bir pencerenin üstüne kendisi zıplar, bir süre sonra iner; onu bir pencerenin üst kenarına bırakırsan orada oturur. Pencere taşınınca onunla gider, kapanınca ya da önü kapanınca aşağı atlar. Sağ tık menüsündeki "Bir kenara otur" ile de oturtabilirsin. (Pencerelerin yeri KDE Plasma'da KWin'den, Windows'ta ve macOS'ta sistemin pencere listesinden okunur; yalnızca konum ve boyut, başlık ya da içerik değil. GNOME gibi bunu söylemeyen masaüstlerinde yalnızca panelin kenarına oturur.) Uzun süre ilgilenilmezse ya da gece olunca başına uyku şapkasını takıp uyur. |
+| **Aksesuarlar** | Başına şapka, taç, kulaklık, çiçek, fiyonk ya da yaprak; yüzüne gözlük ya da güneş gözlüğü; boynuna atkı ya da papyon takılır (**Ayarlar → Görünüm ve davranış**). Atkıda ve şapkada "mozaik_panda" yazar: yazı kaldırılabilir, değiştirilemez. Uyumadan önce başındakini ve gözlüğünü patisiyle çıkarıp yanına koyar, uyanınca geri takar. |
 | **Sohbet** | Yazarak ya da mikrofonla konuşabilirsin. Kısayolu `Ctrl+Alt+P`; aşağıdaki nota bak. Cevapları sesli de okuyabilir. |
 | **Görevler** | Komut çalıştırır, dosya okur, yazar ve arar, klasör listeler. Web sayfası okur, pano kullanır, hatırlatıcı kurar, sistem durumunu söyler. |
 | **Görev bitince** | Sen başka işle uğraşırken görevi bitirirse "Bitti!" tabelasıyla zıplar, konfeti atar ve ses çıkarır. İstersen ekranın üstünden ipli bir afiş sarkıtır ya da sistem bildirimi gönderir. Bunların hepsi ayarlanabilir. |
