@@ -1,0 +1,160 @@
+# In-app updates, end to end, without publishing anything: two builds of this commit (0.1.80 and
+# 0.1.81), the older one installed, a local server playing the newest GitHub release with the
+# newer one, then the settings page's "check" and "update" (src/main/updater.js) driven over the
+# debugging port. Passes when 0.1.81 is installed, running again and the settings survived.
+name: Güncelleme denemesi
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['guncelleme']
+
+env:
+  POFUDUK_UPDATE_FEED: http://127.0.0.1:8123/
+  POFUDUK_DEBUG_PORT: '9333'
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build 0.1.80 and 0.1.81
+        run: |
+          npx electron-builder --win nsis --x64 --publish never -c.extraMetadata.version=0.1.80 -c.directories.output=distA
+          npx electron-builder --win nsis --x64 --publish never -c.extraMetadata.version=0.1.81 -c.directories.output=distB
+          type distB\latest.yml
+      - name: Install 0.1.80, update it to 0.1.81 from the app
+        shell: pwsh
+        run: |
+          Start-Process distA\Pofuduk-0.1.80-win-x64.exe -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\Pofuduk\Pofuduk.exe"
+          "installed: $((Get-Item $exe).VersionInfo.ProductVersion)"
+          # the user removed the desktop shortcut: an update must not bring it back
+          $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Pofuduk.lnk'
+          "desktop shortcut after install: $(Test-Path $lnk)"; Remove-Item $lnk -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory "$env:APPDATA\pofuduk" -Force | Out-Null
+          '{"version": 1, "general": {"name": "Deneme"}}' | Set-Content "$env:APPDATA\pofuduk\settings.json"
+          Start-Process python -ArgumentList '-m', 'http.server', '8123', '--directory', 'distB'
+          $env:POFUDUK_GPU = 'software'
+          Start-Process $exe -ArgumentList '--settings'
+          node .github/guncelleme/update.mjs 9333 0.1.81
+          if ($LASTEXITCODE) { exit 1 }
+          for ($i = 0; $i -lt 90; $i++) {
+            Start-Sleep 2
+            $v = (Get-Item $exe -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
+            if ($v -like '0.1.81*' -and (Get-Process Pofuduk -ErrorAction SilentlyContinue)) { break }
+          }
+          $running = [bool](Get-Process Pofuduk -ErrorAction SilentlyContinue)
+          $kept = Select-String -Path "$env:APPDATA\pofuduk\settings.json" -Pattern '"name": "Deneme"' -Quiet
+          "after: version $v, running $running, settings kept $kept, desktop shortcut back $(Test-Path $lnk)"
+          if (-not ($v -like '0.1.81*') -or -not $running -or -not $kept -or (Test-Path $lnk)) { exit 1 }
+
+  linux-appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tools; let the AppImage's Chromium use its sandbox
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb libfuse2t64
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build 0.1.80 and 0.1.81
+        run: |
+          npx electron-builder --linux AppImage --x64 --publish never -c.extraMetadata.version=0.1.80 -c.directories.output=distA
+          npx electron-builder --linux AppImage --x64 --publish never -c.extraMetadata.version=0.1.81 -c.directories.output=distB
+          cat distB/latest-linux.yml
+      - name: Run 0.1.80, update it to 0.1.81 from the app
+        env:
+          POFUDUK_GPU: software
+        run: |
+          mkdir -p ~/Apps && cp distA/Pofuduk-0.1.80-linux-x86_64.AppImage ~/Apps/ && chmod +x ~/Apps/*.AppImage
+          (cd distB && python3 -m http.server 8123 >/dev/null 2>&1 &)
+          mkdir -p ~/.config/pofuduk && echo '{"version": 1, "general": {"name": "Deneme"}}' > ~/.config/pofuduk/settings.json
+          Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 & export DISPLAY=:99; sleep 1
+          ~/Apps/Pofuduk-0.1.80-linux-x86_64.AppImage --settings > app.log 2>&1 &
+          # a menu entry made by this copy: it must follow the new file
+          node .github/guncelleme/cdp.mjs 9333 settings/index.html 'window.pofuduk.invoke("settings:desktop", "menu", true).then(d => d.menu)'
+          echo "menu before: $(grep -m1 '^Exec=' ~/.local/share/applications/pofuduk.desktop)"
+          node .github/guncelleme/update.mjs 9333 0.1.81
+          new=~/Apps/Pofuduk-0.1.81-linux-x86_64.AppImage
+          for i in $(seq 60); do sleep 2; [ -f $new ] && pgrep -f 'Pofuduk-0.1.81' >/dev/null && break; done
+          sleep 10    # the new copy points the menu entry at itself as it starts
+          echo "files: $(ls ~/Apps | tr '\n' ' ')"; pgrep -af 'Pofuduk-0' | cut -c1-120
+          echo "menu after: $(grep -m1 '^Exec=' ~/.local/share/applications/pofuduk.desktop)"
+          [ -f $new ] && [ ! -e ~/Apps/Pofuduk-0.1.80-linux-x86_64.AppImage ] && pgrep -f 'Pofuduk-0.1.81' >/dev/null \
+            && grep -q '^Exec=.*Pofuduk-0.1.81' ~/.local/share/applications/pofuduk.desktop \
+            && grep -q '"name": "Deneme"' ~/.config/pofuduk/settings.json || { tail -30 app.log; exit 1; }
+
+  linux-deb:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tools; polkit lets this user install without a password (a desktop would ask for it)
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb pkexec polkitd
+          echo 'polkit.addRule(function (action, subject) { if (subject.user == "runner") return polkit.Result.YES; });' | sudo tee /etc/polkit-1/rules.d/49-deneme.rules
+          sudo systemctl restart polkit || true
+      - name: Build 0.1.80 and 0.1.81
+        run: |
+          npx electron-builder --linux deb --x64 --publish never -c.extraMetadata.version=0.1.80 -c.directories.output=distA
+          npx electron-builder --linux deb --x64 --publish never -c.extraMetadata.version=0.1.81 -c.directories.output=distB
+          cat distB/latest-linux.yml
+      - name: Install 0.1.80, update it to 0.1.81 from the app
+        env:
+          POFUDUK_GPU: software
+        run: |
+          sudo apt-get install -y ./distA/Pofuduk-0.1.80-linux-amd64.deb
+          echo "installed: $(dpkg-query -W -f '${Version}' pofuduk), package-type: $(cat /opt/Pofuduk/resources/package-type)"
+          (cd distB && python3 -m http.server 8123 >/dev/null 2>&1 &)
+          mkdir -p ~/.config/pofuduk && echo '{"version": 1, "general": {"name": "Deneme"}}' > ~/.config/pofuduk/settings.json
+          Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 & export DISPLAY=:99; sleep 1
+          pofuduk --settings > app.log 2>&1 &
+          node .github/guncelleme/update.mjs 9333 0.1.81
+          for i in $(seq 60); do sleep 2; [ "$(dpkg-query -W -f '${Version}' pofuduk)" = 0.1.81 ] && pgrep -x pofuduk >/dev/null && break; done
+          echo "after: $(dpkg-query -W -f '${Version}' pofuduk), running: $(pgrep -x pofuduk | head -1)"
+          [ "$(dpkg-query -W -f '${Version}' pofuduk)" = 0.1.81 ] && pgrep -x pofuduk >/dev/null \
+            && grep -q '"name": "Deneme"' ~/.config/pofuduk/settings.json || { tail -30 app.log; exit 1; }
+
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build 0.1.80 and 0.1.81
+        run: |
+          npx electron-builder --mac zip --arm64 --publish never -c.extraMetadata.version=0.1.80 -c.directories.output=distA
+          npx electron-builder --mac zip --arm64 --publish never -c.extraMetadata.version=0.1.81 -c.directories.output=distB
+          cat distB/latest-mac.yml
+      - name: Install 0.1.80, update it to 0.1.81 from the app
+        run: |
+          ditto distA/mac-arm64/Pofuduk.app /Applications/Pofuduk.app
+          plist=/Applications/Pofuduk.app/Contents/Info.plist
+          echo "installed: $(defaults read $plist CFBundleShortVersionString)"
+          (cd distB && python3 -m http.server 8123 >/dev/null 2>&1 &)
+          cfg="$HOME/Library/Application Support/pofuduk"; mkdir -p "$cfg"
+          echo '{"version": 1, "general": {"name": "Deneme"}}' > "$cfg/settings.json"
+          /Applications/Pofuduk.app/Contents/MacOS/Pofuduk --settings > app.log 2>&1 &
+          node .github/guncelleme/update.mjs 9333 0.1.81
+          for i in $(seq 60); do sleep 2; [ "$(defaults read $plist CFBundleShortVersionString 2>/dev/null)" = 0.1.81 ] && pgrep -f 'Pofuduk.app/Contents/MacOS/Pofuduk' >/dev/null && break; done
+          echo "after: $(defaults read $plist CFBundleShortVersionString 2>/dev/null), running: $(pgrep -f 'Pofuduk.app/Contents/MacOS/Pofuduk' | head -1), left over: $(ls -d /Applications/Pofuduk.app.* 2>/dev/null)"
+          [ "$(defaults read $plist CFBundleShortVersionString)" = 0.1.81 ] && pgrep -f 'Pofuduk.app/Contents/MacOS/Pofuduk' >/dev/null \
+            && ! ls -d /Applications/Pofuduk.app.* >/dev/null 2>&1 \
+            && grep -q '"name": "Deneme"' "$cfg/settings.json" || { tail -30 app.log; exit 1; }

@@ -3,7 +3,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const INVOKE = new Set([
-  'app:state', 'win:close', 'win:minimize', 'setup:claude',
+  'app:state', 'win:close', 'win:minimize', 'setup:claude', 'update:check', 'update:install',
   'pet:drag-start', 'pet:drag-move', 'pet:drag-end', 'pet:walk', 'pet:stop-walk', 'pet:visit', 'pet:hop-down', 'pet:menu', 'pet:open-chat', 'pet:shape', 'pet:input', 'pet:debug-shapes', 'pet:debug-tray-at', 'pet:hit', 'pet:action', 'pet:icon',
   'chat:send', 'chat:stop', 'chat:new', 'chat:transcript', 'chat:approve', 'chat:set-active', 'chat:pin', 'chat:open-link', 'open:settings',
   'voice:transcribe', 'voice:speak', 'sound:custom',
@@ -13,7 +13,7 @@ const INVOKE = new Set([
   'banner:click', 'banner:done', 'banner:hit', 'banner:input',
   'menu:model', 'menu:pick', 'menu:size', 'menu:close',
 ]);
-const EVENTS = new Set(['settings:changed', 'agent:event', 'pet:command', 'pet:event', 'banner:show', 'settings:tab']);
+const EVENTS = new Set(['settings:changed', 'agent:event', 'pet:command', 'pet:event', 'banner:show', 'settings:tab', 'update:state']);
 
 // Pages style a few things per platform (e.g. opaque frames on Windows): html.platform-<os>
 const markPlatform = () => document.documentElement?.classList.add(`platform-${process.platform}`);

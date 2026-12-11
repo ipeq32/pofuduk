@@ -68,11 +68,12 @@ const { Awareness } = require('./watch');
 const llm = require('./llm');
 const voice = require('./voice');
 const desktop = require('./desktop');
+const { Updater } = require('./updater');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 const ICON_DIR = path.join(protocolMod.ROOT, 'assets', 'icons');
-let settings, win, agent, tray, awareness;
+let settings, win, agent, tray, awareness, updater;
 const timers = new Set();
 
 // ---- helpers -------------------------------------------------------------------------
@@ -158,6 +159,14 @@ function onAgentEvent(ev) {
 }
 
 // ---- tray & menus ----------------------------------------------------------------------------
+// A newer version is waiting: one click downloads and installs it (or opens the release page
+// where this copy cannot replace itself); the settings' Hakkında page shows the progress.
+function updateItem() {
+  const u = updater?.state;
+  if (!u || !['available', 'downloading', 'installing'].includes(u.status)) return [];
+  const label = u.status === 'available' ? `Güncelle: ${u.version}` : u.status === 'downloading' ? `İndiriliyor… %${u.percent || 0}` : 'Kuruluyor…';
+  return [{ label, icon: 'download', disabled: u.status !== 'available', click: () => { updater.install(); win.openSettings(); win.settingsWin?.webContents.send('settings:tab', 'about'); } }];
+}
 // Both menus are Pofuduk's own pop-up (src/main/menu.js), not the OS menu.
 function trayMenu() {
   const s = settings.get();
@@ -170,6 +179,7 @@ function trayMenu() {
     { label: 'Ekranda dolaşsın', icon: 'wander', checked: !!s.behavior.wander, click: (on) => settings.set({ behavior: { wander: on } }) },
     { type: 'separator' },
     ...(agent?.isBusy() ? [{ label: 'Görevi durdur', icon: 'stop', click: () => agent.stop() }] : []),
+    ...updateItem(),
     { label: 'Ayarlar', icon: 'gear', click: () => win.openSettings() },
     { label: 'Çıkış', icon: 'quit', danger: true, click: () => app.quit() },
   ];
@@ -263,6 +273,7 @@ function petMenu() {
     ] },
     { type: 'separator' },
     ...(agent.isBusy() ? [{ label: 'Görevi durdur', icon: 'stop', click: () => agent.stop() }, { type: 'separator' }] : []),
+    ...updateItem(),
     { label: 'Ayarlar', icon: 'gear', click: () => win.openSettings() },
     { label: 'Çıkış', icon: 'quit', danger: true, click: () => app.quit() },
   ];
@@ -289,7 +300,7 @@ function handleArgv(argv) {
 const ACCESS = {
   pet: new Set(['app:state', 'pet:drag-start', 'pet:drag-move', 'pet:drag-end', 'pet:walk', 'pet:stop-walk', 'pet:visit', 'pet:hop-down', 'pet:menu', 'pet:open-chat', 'pet:shape', 'pet:input', 'pet:debug-shapes', 'pet:debug-tray-at', 'pet:hit', 'voice:speak', 'sound:custom', 'pet:icon']),
   chat: new Set(['app:state', 'win:close', 'win:minimize', 'setup:claude', 'chat:send', 'chat:stop', 'chat:new', 'chat:transcript', 'chat:approve', 'chat:set-active', 'chat:pin', 'voice:transcribe', 'voice:speak', 'open:settings', 'pet:action', 'chat:open-link', 'settings:models']),
-  settings: new Set(['app:state', 'win:close', 'win:minimize', 'setup:claude', 'settings:set', 'settings:set-secret', 'settings:models', 'settings:cli-status', 'settings:audit', 'settings:pick-file', 'settings:pick-folder', 'settings:desktop', 'settings:open-data', 'settings:whisper', 'settings:test-sound', 'pet:action', 'settings:reset-position', 'awareness:status', 'awareness:test']),
+  settings: new Set(['app:state', 'win:close', 'win:minimize', 'setup:claude', 'update:check', 'update:install', 'settings:set', 'settings:set-secret', 'settings:models', 'settings:cli-status', 'settings:audit', 'settings:pick-file', 'settings:pick-folder', 'settings:desktop', 'settings:open-data', 'settings:whisper', 'settings:test-sound', 'pet:action', 'settings:reset-position', 'awareness:status', 'awareness:test']),
   banner: new Set(['banner:click', 'banner:done', 'banner:hit', 'banner:input']),
   menu: new Set(['menu:model', 'menu:pick', 'menu:size', 'menu:close']),
 };
@@ -315,7 +326,7 @@ function appState(kind) {
   return {
     kind, settings: settings.publicView(), busy: agent.isBusy(), tasks: agent.tasks.slice(-20),
     approvals: agent.pendingApprovals(), whisper: voice.sttUrlCached(settings),
-    desktop: d, platform: P,
+    desktop: d, platform: P, version: app.getVersion(), update: updater?.state || null,
     // every feature works on every system; where the means differ, the *Kind says how
     caps: {
       aiUsage: true, temp: true, updates: true, whisperAuto: true, procfs: P === 'linux',
@@ -450,6 +461,8 @@ function registerIpc() {
 
   handle('banner:click', () => { win.hideBanner(); win.openChat(); });
   handle('banner:done', () => win.hideBanner());
+  handle('update:check', () => updater.check(true));
+  handle('update:install', () => updater.install());
   handle('banner:hit', (_, over) => win.setBannerInteractive(over === true));
   handle('banner:input', (_, m) => win.setBannerInput(m));
 }
@@ -498,11 +511,17 @@ app.whenReady().then(() => {
   agent = new Agent({ settings, hooks: { notify: (t, b) => { systemNotify(t, b, () => win.openChat()); petSend({ type: 'say', text: t }); }, setTimer, pandaAction, awareness } });
   agent.on('event', onAgentEvent);
 
+  updater = new Updater({
+    settings, say: (text) => petSend({ type: 'say', text }),
+    onChange: (state) => { win.broadcast('update:state', state); refreshTray(); },
+  });
   registerIpc();
   win.createPet();
   createTray();
   registerShortcut();
   if (!SMOKE) awareness.apply(settings.get());
+  if (!SMOKE) updater.start();
+  if (!SMOKE) desktop.refreshEntries(settings.get().general.name, settings.dir);
 
   settings.on('change', (data, before) => {
     win.broadcast('settings:changed', settings.publicView());
@@ -511,6 +530,7 @@ app.whenReady().then(() => {
     if (data.general.alwaysOnTop !== before.general.alwaysOnTop) win.pet?.setAlwaysOnTop(data.general.alwaysOnTop);
     if (data.general.shortcutChat !== before.general.shortcutChat) registerShortcut();
     if (JSON.stringify(data.awareness) !== JSON.stringify(before.awareness)) awareness.apply(data);
+    if (!SMOKE && data.updates?.check !== before.updates?.check) updater.start();
   });
 });
 

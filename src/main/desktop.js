@@ -91,6 +91,20 @@ function menuNote() {
 }
 
 module.exports = {
+  /** An AppImage gets a new file name with each version (the updater keeps the version in it),
+   *  and a user may move it: entries made by an older or moved copy are pointed at this one. */
+  refreshEntries(name, dataDir) {
+    if (!IS_LINUX || !app.isPackaged || !process.env.APPIMAGE) return;
+    const exec = quote(process.env.APPIMAGE);
+    for (const [file, extra] of [[MENU, ''], [AUTOSTART, 'X-GNOME-Autostart-enabled=true']]) {
+      try {
+        const old = fs.readFileSync(file, 'utf8');
+        if (!/^Exec=.*pofuduk|^StartupWMClass=pofuduk/mi.test(old)) continue;     // someone else's entry
+        if (old.split('\n').some(l => l.startsWith(`Exec=${exec} `))) continue;
+        write(file, entry(name, dataDir, extra));
+      } catch {}
+    }
+  },
   setAutostart(on, name, dataDir) {
     if (IS_LINUX) { if (on) write(AUTOSTART, entry(name, dataDir, 'X-GNOME-Autostart-enabled=true')); else fs.rmSync(AUTOSTART, { force: true }); return; }
     // started at login: no chat window, just the panda (and on macOS, without stealing focus).

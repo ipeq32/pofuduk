@@ -29,6 +29,9 @@ const DEFAULTS = {
     shortcutChat: 'Control+Alt+P',
     keepHistory: true,
   },
+  // new versions from GitHub (src/main/updater.js): check: look for them; announced: the last
+  // version the panda told about
+  updates: { check: true, announced: '' },
   appearance: {
     accessory: 'none',        // none | bow | scarf | leaf
     blush: true,

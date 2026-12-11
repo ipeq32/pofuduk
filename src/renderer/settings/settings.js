@@ -389,13 +389,36 @@ const PAGES = {
 
   about() {
     return [h('div', { class: 'card about' },
-      h('div', { class: 'big' }, '🐼'), h('h2', { style: 'text-transform:none;font-size:20px;color:var(--ink)' }, `${S.general.name} 0.1`),
+      h('div', { class: 'big' }, '🐼'), h('h2', { style: 'text-transform:none;font-size:20px;color:var(--ink)' }, `${S.general.name} ${STATE.version || ''}`),
       h('p', { html: 'Masaüstünde yaşayan, sohbet edebilen ve iş yapabilen sevimli panda.<br>Bambu sever, uyur, dolaşır; sallarsan başı döner. 🎋' }),
-      h('p', { html: '<b>Gizlilik:</b> Pofuduk kendiliğinden internete veri göndermez. Mesajların yalnızca seçtiğin model sağlayıcısına gider; yerel model kullanıyorsan bilgisayarından çıkmaz. API anahtarları sistem anahtarlığıyla şifrelenir.' }),
+      h('p', { html: '<b>Gizlilik:</b> Pofuduk kendiliğinden internete veri göndermez. Mesajların yalnızca seçtiğin model sağlayıcısına gider; yerel model kullanıyorsan bilgisayarından çıkmaz. Yeni sürüm denetimi açıksa GitHub’daki son sürümün bilgi dosyasını okur; bununla bir şey gönderilmez. API anahtarları sistem anahtarlığıyla şifrelenir.' }),
       h('p', { html: 'Kısayollar: çift tıkla → sohbet · sağ tık → menü · sürükle → taşı · salla → başı döner · başını okşa → mutlu olur.' }),
-    )];
+    ), updatesCard()];
   },
 };
+
+// New versions (src/main/updater.js): the state comes with app:state and then as update:state.
+function updatesCard() {
+  const u = STATE.update || { status: 'idle', kind: 'manual' };
+  const manual = u.kind === 'manual';
+  const text = {
+    idle: 'Henüz denetlenmedi.',
+    checking: 'Denetleniyor…',
+    none: 'Güncel.',
+    available: `Yeni sürüm var: <b>${esc(u.version || '')}</b>.${manual ? ' Bu kurulum kendini güncelleyemiyor; düğme indirme sayfasını açar.' : ' İndirilip kurulur, ardından Pofuduk yeniden açılır.'}${u.kind === 'deb' || u.kind === 'rpm' ? ' Yönetici şifren sorulur.' : ''}`,
+    downloading: `İndiriliyor… %${u.percent || 0}`,
+    installing: 'Kuruluyor; Pofuduk birazdan yeniden açılacak.',
+    error: esc(u.error || 'Olmadı.'),
+  }[u.status] || '';
+  const action = u.status === 'available' ? btn(manual ? 'İndirme sayfasını aç' : 'Güncelle', () => api.invoke('update:install'), 'primary')
+    : ['checking', 'downloading', 'installing'].includes(u.status) ? null
+      : btn('Şimdi denetle', () => api.invoke('update:check'));
+  return card('Güncellemeler', null,
+    row(`Sürüm ${esc(STATE.version || '')}`, text, action),
+    row('Yeni sürümleri denetle', 'Açılıştan bir dakika sonra ve altı saatte bir GitHub’daki son sürümün bilgi dosyasını okur. Yeni sürüm varsa haber verir; sen istemeden indirmez.', toggle('updates.check')),
+  );
+}
+api.on('update:state', (u) => { if (!STATE) return; STATE.update = u; if (tab === 'about' && !busyWithControl()) render(); });
 
 function timeInput(p) {
   return timePicker({ value: getPath(p), onChange: (v) => setPath(p, v) });

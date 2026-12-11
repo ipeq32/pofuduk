@@ -36,10 +36,17 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
     "@fontsource-variable/nunito": "^5.3.1",
+    "electron-updater": "^6.8.11",
     "three": "^0.187.0"
   },
   "build": {
     "appId": "io.pofuduk.app",
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/ipeq32/pofuduk/releases/latest/download"
+      }
+    ],
     "productName": "Pofuduk",
     "artifactName": "Pofuduk-${version}-${os}-${arch}.${ext}",
     "directories": {
@@ -156,7 +163,6 @@
     },
     "dmg": {
       "title": "Pofuduk ${version}"
-    },
-    "publish": null
+    }
   }
 }
