@@ -24,10 +24,11 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Build 0.1.80 and 0.1.81
+        shell: bash     # PowerShell would split the -c.x=y arguments
         run: |
           npx electron-builder --win nsis --x64 --publish never -c.extraMetadata.version=0.1.80 -c.directories.output=distA
           npx electron-builder --win nsis --x64 --publish never -c.extraMetadata.version=0.1.81 -c.directories.output=distB
-          type distB\latest.yml
+          cat distB/latest.yml
       - name: Install 0.1.80, update it to 0.1.81 from the app
         shell: pwsh
         run: |
