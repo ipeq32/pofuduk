@@ -10,6 +10,12 @@ const { seatsFrom, seatAt, seatCrossed, displayAt } = require('./desk/seats');
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const SEAT_CHECK_MS = 1500;
+// Climbing onto a high window: the jump falls short, the paws catch the edge and the panda hangs
+// there, scrambling, then pulls itself up (now and then it slips and drops). HANG_DROP: how far
+// below its sitting place the body hangs, at scale 1: the raised paws (short arms: they reach the
+// chin) are then on the edge, the head peeking over it.
+const CLIMB_CHANCE = 0.7, SLIP_CHANCE = 0.18, HANG_DROP = 100, PULL_MS = 750;
+const CLIMB_TEST = process.env.POFUDUK_CLIMB || '';   // tests only: 'climb' always climbs, 'slip' always slips
 
 const PRELOAD = path.join(__dirname, '..', 'preload', 'preload.js');
 const URL = (p) => `app://pofuduk/ui/${p}`;
@@ -357,34 +363,65 @@ class Windows {
     this.leapTo(tcx, wa.y + wa.height, null);
     return true;
   }
-  // a jump along an arc, from where the panda is to centre x tcx with its feet at feetY
-  leapTo(tcx, feetY, seat) {
+  // a jump along an arc, from where the panda is to centre x tcx with its feet at feetY; onto a
+  // window well above it, most of the time a climb (see CLIMB_CHANCE)
+  leapTo(tcx, feetY, seat, { climb } = {}) {
     this.stopWalk(); this.stopFall(); this.stopLeap();
     const L = this.layout(); const [sx, sy] = this.bodyPos();
     const tx = tcx - L.bw / 2, ty = feetY - L.bh + L.gp;
-    const dist = Math.hypot(tx - sx, ty - sy);
-    const dur = clamp(420 + dist * 0.45, 520, 1250), lift = 60 + Math.min(140, Math.abs(ty - sy) * 0.15) * L.k;
+    climb ??= !!seat && sy - ty > L.bh * 0.45 && (CLIMB_TEST !== '' || Math.random() < CLIMB_CHANCE);
+    const hy = climb ? ty + Math.round(HANG_DROP * L.k) : ty;          // where the arc ends
+    const dist = Math.hypot(tx - sx, hy - sy);
+    const dur = clamp(420 + dist * 0.45, 520, 1250), lift = (climb ? 30 : 60) + Math.min(140, Math.abs(hy - sy) * 0.15) * L.k;
     const dir = tx >= sx ? 1 : -1;
     this.pet.webContents.send('pet:event', { type: 'leap', on: true, dir });
     const leap = this.leap = { timer: null };
-    const crouch = setTimeout(() => {
-      if (this.leap !== leap) return;
+    const send = (m) => this.pet?.webContents.send('pet:event', m);
+    const arrive = () => {
+      if (seat) this.sitOn(seat, tcx, true);
+      else { this.setPetPos(tx, ty); this.savePetPos(); this.sendViewport(true); send({ type: 'land', hard: false }); }
+    };
+    const tween = (ms, step, done) => {
       const t0 = Date.now();
       leap.timer = setInterval(() => {
-        const t = Math.min(1, (Date.now() - t0) / dur);
-        const e = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);             // ease in-out sideways
-        this.setPetPos(sx + (tx - sx) * e, sy + (ty - sy) * t - 4 * t * (1 - t) * (lift + Math.max(0, sy - ty) * 0.35));
+        const t = Math.min(1, (Date.now() - t0) / ms);
+        step(t);
         if (t < 1) return;
-        this.stopLeap();
-        if (seat) this.sitOn(seat, tcx, true);
-        else { this.setPetPos(tx, ty); this.savePetPos(); this.sendViewport(true); this.pet?.webContents.send('pet:event', { type: 'land', hard: false }); }
+        clearInterval(leap.timer); leap.timer = null;
+        done();
       }, 16);
+    };
+    const hang = () => {
+      send({ type: 'hang', on: true });
+      leap.wait = setTimeout(() => {
+        if (this.leap !== leap) return;
+        if (CLIMB_TEST === 'slip' || (CLIMB_TEST !== 'climb' && Math.random() < SLIP_CHANCE)) {                 // lost its grip: down it goes
+          leap.timer = null; this.leap = null;
+          send({ type: 'hang', on: false, slip: true });
+          this.dropToGround(0);
+          return;
+        }
+        send({ type: 'hang', on: true, pull: PULL_MS });
+        tween(PULL_MS, (t) => {
+          const e = t < 0.35 ? 0.25 * (t / 0.35) ** 2 : 0.25 + 0.75 * (1 - (1 - (t - 0.35) / 0.65) ** 2);   // a heave, then up
+          this.setPetPos(tx, hy + (ty - hy) * e);
+        }, () => { this.stopLeap(); arrive(); });
+      }, 1100 + Math.random() * 1200);
+    };
+    leap.crouch = setTimeout(() => {
+      if (this.leap !== leap) return;
+      tween(dur, (t) => {
+        const e = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);             // ease in-out sideways
+        this.setPetPos(sx + (tx - sx) * e, sy + (hy - sy) * t - 4 * t * (1 - t) * (lift + Math.max(0, sy - hy) * 0.35));
+      }, () => {
+        if (climb) { this.setPetPos(tx, hy); hang(); return; }
+        this.stopLeap(); arrive();
+      });
     }, 260);
-    leap.crouch = crouch;
   }
   stopLeap() {
     if (!this.leap) return;
-    clearTimeout(this.leap.crouch); clearInterval(this.leap.timer); this.leap = null;
+    clearTimeout(this.leap.crouch); clearTimeout(this.leap.wait); clearInterval(this.leap.timer); this.leap = null;
     this.pet?.webContents.send('pet:event', { type: 'leap', on: false });
   }
 

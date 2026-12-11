@@ -29,3 +29,4 @@ html, body { background: transparent; overflow: hidden; user-select: none; -webk
 .p.crumb { width: 4px; height: 4px; border-radius: 1px; box-shadow: 0 0 0 1px rgba(43, 34, 40, .25); }
 .p.crumb.leaf { border-radius: 60% 0; }
 .p.note { color: #5fb466; font-size: 18px; text-shadow: 0 1px 0 #fff; }
+.p.sweat { font-size: 13px; }

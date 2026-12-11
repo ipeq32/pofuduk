@@ -82,6 +82,7 @@ const st = {
   held: false, falling: false, vx: 0,
   dizzyUntil: 0, happyUntil: 0, sadUntil: 0, talkUntil: 0, blinkUntil: 0, pettingUntil: 0, yawnUntil: 0,
   squishUntil: 0, squeezing: false, bellyUntil: 0, tickleUntil: 0, earTug: 0,   // being touched (touch())
+  hang: null,                // climbing a window: hanging from its edge { since, pullAt, pullMs, nextPuff }
   action: null,              // { name, start, dur }
   sign: null,                // { kind, since, until }
   ledge: null,               // sitting on the taskbar's edge, legs dangling: { since, until, ph, amp, rate }
@@ -91,7 +92,7 @@ const st = {
   look: { y: 0, z: 0, x: 0 },
 };
 const W = { walk: 0, hold: 0, sleep: 0, work: 0, sign: 0, wave: 0, dance: 0, eat: 0, think: 0, stretch: 0, dizzy: 0, happy: 0, sad: 0, ledge: 0,
-  squish: 0, belly: 0, tickle: 0, five: 0 };
+  squish: 0, belly: 0, tickle: 0, five: 0, hang: 0 };
 const hop = { y: 0, v: 0 };
 let squash = 0, spinAngle = 0, spinVel = 0;
 
@@ -381,6 +382,10 @@ function heart() {
   const h = headTopPx(); const x = h.x + rand(-30, 25), y = h.y + rand(-5, 10);
   particle('heart', '♥', [{ x, y, s: 0.4, o: 0 }, { x, y: y - 15, s: 1.1, o: 1, offset: 0.3 }, { x: x + rand(-12, 12), y: y - 50, s: 0.9, o: 0 }], 1400);
 }
+function sweat() {
+  const h = headTopPx(); const x = h.x + rand(34, 48) * (Math.random() < 0.5 ? -1 : 1) - 6, y = h.y - rand(0, 8);
+  particle('sweat', '💧', [{ x, y, s: 0.5, o: 0 }, { x, y: y + 4, s: 0.9, o: 1, offset: 0.25 }, { x: x + rand(-4, 4), y: y + 26, s: 0.7, o: 0 }], 900);
+}
 function mark(ch) {
   const h = headTopPx(); const x = h.x + 22, y = h.y - 18;
   particle('mark', ch, [{ x, y: y + 10, s: 0.3, o: 0 }, { x, y, s: 1.15, o: 1, offset: 0.25 }, { x, y, s: 1, o: 1, offset: 0.8 }, { x, y: y - 6, s: 1, o: 0 }], 1300);
@@ -601,7 +606,7 @@ function animate(dt) {
   // ---- layer weights
   const target = {
     walk: st.walking && !st.held ? 1 : 0,
-    hold: st.held || st.falling ? 1 : 0,
+    hold: (st.held || st.falling) && !st.hang ? 1 : 0,
     sleep: st.sleeping && !st.held ? 1 : 0,
     work: (st.status === 'working' || st.status === 'waiting') && !st.held && !signOn ? 1 : 0,
     sign: signOn && !st.held ? 1 : 0,
@@ -618,13 +623,15 @@ function animate(dt) {
     belly: ms < st.bellyUntil && !st.held ? 1 : 0,
     tickle: ms < st.tickleUntil && !st.held ? 1 : 0,
     five: act === 'five' ? 1 : 0,
+    hang: st.hang && !st.held ? 1 : 0,
   };
-  for (const k in W) W[k] = damp(W[k], target[k], k === 'hold' ? 14 : k === 'ledge' ? 4 : k === 'squish' || k === 'five' ? 12 : 7, dt);
+  for (const k in W) W[k] = damp(W[k], target[k], k === 'hold' ? 14 : k === 'ledge' ? 4 : k === 'squish' || k === 'five' || k === 'hang' ? 12 : 7, dt);
   // holding a cheek: the squeeze starts once the press has stayed put for a moment (a move drags)
   if (press && press.squeezeAt && !press.dragging && !st.squeezing && ms > press.squeezeAt && !st.sign && !st.sleeping) {
     st.squeezing = true; sounds.play('squeak'); st.lastInteraction = ms;
   }
   if (st.squeezing && ms > st.nextHeart) { heart(); st.nextHeart = ms + 520; }
+  if (st.hang && ms > st.hang.nextPuff) { st.hang.nextPuff = ms + rand(700, 1100); sweat(); }
 
   // ---- hop physics
   if (hop.pending) { squash = Math.max(squash, 0.55); if (ms >= hop.pending.at) { hop.v = hop.pending.v; hop.pending = null; } }
@@ -744,6 +751,19 @@ function animate(dt) {
   p.armLz += W.tickle * (0.5 + 0.3 * Math.sin(t * 13)); p.armRz -= W.tickle * (0.5 + 0.3 * Math.sin(t * 13 + 1));
   p.headRz += st.earTug * 0.16 * (ms < earWiggleUntil ? 1 : 0);
 
+  // hanging from a window's edge: paws up on it, legs scrambling below, looking up; pulling up,
+  // the arms push down while the legs come up under it, one knee first
+  const hg = st.hang, pullK = hg?.pullAt ? clamp((ms - hg.pullAt) / hg.pullMs, 0, 1) : 0;
+  if (W.hang > 0.001) {
+    const scr = Math.sin(t * TAU * 2.6), hangL = 1 - pullK;
+    p.legLx += W.hang * (hangL * (1.25 + 0.5 * scr) - pullK * 0.1 * (1 - pullK) * 4);
+    p.legRx += W.hang * (hangL * (1.25 - 0.5 * scr) + pullK * 0.6 * (1 - pullK));
+    p.bodyRz += W.hang * hangL * 0.07 * Math.sin(t * TAU * 0.8);
+    p.bodyRx += W.hang * hangL * 0.12;                                // tucked against the window
+    p.headRx -= W.hang * (0.3 * hangL + 0.1);
+    p.lift += W.hang * hangL * 0.012 * Math.sin(t * TAU * 2.6);
+  }
+
   // ear wiggle
   if (ms < earWiggleUntil) { p.earL = 0.35 * Math.sin(t * 30); p.earR = 0.35 * Math.sin(t * 30 + 1); }
 
@@ -800,6 +820,24 @@ function animate(dt) {
     if (st.fiveSide === 'L') mixPose(L, { x: -2.25 - push, y: 0, z: 0.3 }, W.five); else mixPose(R, { x: -2.25 - push, y: 0, z: -0.3 }, W.five);
     if (act === 'five' && !st.fiveClapped && k > 0.45) { st.fiveClapped = true; sounds.play('pop'); const h = headTopPx(); mark('✋'); particle('heart', '✦', [{ x: h.x + (st.fiveSide === 'L' ? 40 : -60), y: h.y + 30, s: 0.4, o: 0 }, { x: h.x + (st.fiveSide === 'L' ? 46 : -66), y: h.y + 22, s: 1.3, o: 1, offset: 0.3 }, { x: h.x + (st.fiveSide === 'L' ? 50 : -70), y: h.y + 14, s: 1, o: 0 }], 700); }
   }
+  if (W.hang > 0.01) {
+    if (hg?.pullAt && N.Hand_R_Socket) {
+      // pulling up: the paws stay on the edge (a little in front, on top of it) while the window
+      // rises, so the arms swing from up to pushing down. The edge moves down the scene as much as
+      // the window has gone up.
+      if (!hg.grip) {
+        N.Hand_R_Socket.getWorldPosition(_hgA);
+        _hgB.copy(_hgA).project(camera); const y0 = _hgB.y; _hgB.copy(_hgA); _hgB.y += 0.1; _hgB.project(camera);
+        hg.grip = { x: _hgA.x, y: _hgA.y, z: _hgA.z + 0.12, cx: N.Panda.position.x, sy: window.screenY, wpp: 0.1 / Math.max(1e-3, (_hgB.y - y0) / 2 * L.h) };
+      }
+      const g = hg.grip, y = g.y - (g.sy - window.screenY) * g.wpp;
+      mixPose(R, aimArm(N.Arm_R, _hgA.set(g.x, y, g.z)), W.hang);
+      mixPose(L, aimArm(N.Arm_L, _hgA.set(2 * g.cx - g.x, y, g.z)), W.hang);
+    } else {                                                        // paws up on the edge
+      const sw = 0.06 * Math.sin(t * TAU * 2.6);
+      mixPose(R, { x: -0.25, y: 0, z: -2.85 + sw }, W.hang); mixPose(L, { x: -0.25, y: 0, z: 2.85 + sw }, W.hang);
+    }
+  }
   mixPose(R, { x: -1.75, y: 0, z: 0.75 }, W.think);
   mixPose(R, { x: 0.1, y: 0, z: -2.9 }, W.stretch); mixPose(L, { x: 0.1, y: 0, z: 2.9 }, W.stretch);
   mixPose(R, { x: 0.2, y: 0, z: -(1.5 + 0.6 * Math.sin(dph + Math.PI)) }, W.dance); mixPose(L, { x: 0.2, y: 0, z: 1.5 + 0.6 * Math.sin(dph) }, W.dance);
@@ -819,13 +857,14 @@ function animate(dt) {
   // ---- face
   const dizzy = W.dizzy > 0.5, sleeping = W.sleep > 0.5;
   const happyEyes = W.happy > 0.5 || W.squish > 0.5 || W.belly > 0.5 || W.tickle > 0.5 || W.five > 0.5 || (signOn && st.sign.kind === 'done' && ms - st.sign.since < 2500) || W.dance > 0.5 || (W.eat > 0.5 && (chewing || ep?.phase === 'finish'));
-  const closed = !dizzy && (sleeping || ms < st.blinkUntil || W.sad > 0.5 || ms < st.yawnUntil - 400);
+  const strain = W.hang > 0.5 && (pullK > 0 || Math.sin(t * TAU * 0.45) > 0.3);
+  const closed = !dizzy && (sleeping || ms < st.blinkUntil || W.sad > 0.5 || ms < st.yawnUntil - 400 || strain);
   setVis('Eyes_Dizzy', dizzy);
   setVis('Eyes_Closed', closed);
   setVis('Eyes_Happy', !dizzy && !closed && happyEyes);
   setVis('Eyes_Open', !dizzy && !closed && !happyEyes);
   const talking = ms < st.talkUntil && Math.sin(t * TAU * 6) > -0.1;
-  const mouthOpen = talking || ms < st.yawnUntil || W.hold > 0.5 || (W.eat > 0.5 && ep && ((ep.phase === 'approach' && ep.c > 0.35 && ep.c < 0.97) || (chewing && chewOsc > 0.1))) || (W.happy > 0.5 && ms < st.happyUntil) || W.dance > 0.5 || W.belly > 0.5 || W.tickle > 0.5 || (st.squeezing && W.squish > 0.5);
+  const mouthOpen = talking || ms < st.yawnUntil || W.hold > 0.5 || (W.eat > 0.5 && ep && ((ep.phase === 'approach' && ep.c > 0.35 && ep.c < 0.97) || (chewing && chewOsc > 0.1))) || (W.happy > 0.5 && ms < st.happyUntil) || W.dance > 0.5 || W.belly > 0.5 || W.tickle > 0.5 || (st.squeezing && W.squish > 0.5) || W.hang > 0.5;
   setVis('Mouth_Open', mouthOpen); setVis('Mouth_Smile', !mouthOpen);
   if (N.Mouth_Open && mouthOpen) { const k = ms < st.yawnUntil ? 1.6 : talking ? 0.7 + 0.4 * Math.abs(Math.sin(t * TAU * 6)) : 1; N.Mouth_Open.scale.set(st.squeezing ? 0.6 : 1, W.eat > 0.5 && chewing ? 0.55 : W.eat > 0.5 && ep ? 1.15 : st.squeezing ? 0.7 : W.tickle > 0.5 ? 1 + 0.25 * Math.abs(kick) : k, 1); }
   const blushOn = S?.appearance?.blush !== false;
@@ -1073,7 +1112,7 @@ function hitPanda(cx, cy) {
   if (h.face) { _hn.copy(h.face.normal).transformDirection(h.object.matrixWorld); if (_hn.z > 0.55) return 'belly'; }   // the body's front
   return 'body';
 }
-const _bl = new THREE.Vector3(), _hn = new THREE.Vector3(), CHEEK_R = 0.09;
+const _bl = new THREE.Vector3(), _hn = new THREE.Vector3(), CHEEK_R = 0.09, _hgA = new THREE.Vector3(), _hgB = new THREE.Vector3();
 const isHead = (part) => part === 'head' || part === 'cheek' || part === 'earL' || part === 'earR';
 function isShown(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
 function isInside(o, g) { while (o) { if (o === g) return true; o = o.parent; } return false; }
@@ -1209,6 +1248,11 @@ const TOUCH_LINES = {
   paw: ['Çak bir beşlik! ✋', 'Patiler havaya!', 'Beşlik! Bir daha!'],
 };
 const touchSaid = {};
+const CLIMB_LINES = {
+  hang: ['Hıh! Yakaladım!', 'Az kalsın…', 'Bu pencere ne kadar yüksekmiş!', 'Tutundum, tutundum!', 'Bambu gücü!'],
+  pull: ['Hıııınk… hop!', 'Ve… yukarı!', 'Biraz daha…'],
+  slip: ['Ayy! Kaydım 😅', 'Bir dahakine!', 'Pati kaydı, ben iyiyim!', 'Pencere yağlıymış galiba…'],
+};
 // A touch on one part of the panda: true when it answered (the cheeks, the belly, a foot, an ear, a paw).
 function touch(part, t) {
   let key = part;
@@ -1266,7 +1310,19 @@ api.on('pet:event', (m) => {
   if (m.type === 'leap') {
     // jumping onto (or off) a window: crouch, fly with the legs dangling, land
     if (m.on) { endLedge(); st.action = null; squash = Math.max(squash, 0.7); if (m.dir) st.walkDir = m.dir; sounds.play('whoosh'); }
-    st.falling = !!m.on;
+    st.falling = !!m.on; st.hang = null;
+    return;
+  }
+  if (m.type === 'hang') {
+    const t = now();
+    if (m.on && !st.hang) {                                   // caught the edge
+      st.hang = { since: t, pullAt: 0, pullMs: 0, nextPuff: t + 500 };
+      sounds.play('pop'); squash = Math.max(squash, 0.25);
+      if (Math.random() < 0.6) say(pick(CLIMB_LINES.hang), 1800);
+    }
+    if (m.on && m.pull && st.hang) { st.hang.pullAt = t; st.hang.pullMs = m.pull; sounds.play('squeak'); if (Math.random() < 0.4) say(pick(CLIMB_LINES.pull), 1400); }
+    if (!m.on) { st.hang = null; if (m.slip) { sounds.play('whoosh'); say(pick(CLIMB_LINES.slip), 2200); } }
+    st.lastInteraction = t;
     return;
   }
   if (m.type === 'walk') {
