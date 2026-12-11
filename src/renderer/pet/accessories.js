@@ -29,13 +29,13 @@ const ease = (k) => k * k * (3 - 2 * k);
 
 // "mozaik_panda" on a transparent canvas, cream letters with a dark rim so they read on a small
 // panda. mirror / flipY / shiftV adapt it to the surface's own UV directions.
-function lettering(w, h, { size, mirror = false, flipY = true, shiftV = 0 }) {
+function lettering(w, h, { size, mirror = false, flipY = true, shiftV = 0, stroke = 0.2 }) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d');
   g.textAlign = 'center'; g.textBaseline = 'middle';
   let s = size; g.font = `900 ${s}px Nunito, sans-serif`;
   while (g.measureText(BRAND).width > w * 0.92 && s > 12) { s -= 4; g.font = `900 ${s}px Nunito, sans-serif`; }
-  g.lineJoin = 'round'; g.lineWidth = Math.max(3, s * 0.2); g.strokeStyle = 'rgba(70, 22, 34, 0.9)';
+  g.lineJoin = 'round'; g.lineWidth = Math.max(3, s * stroke); g.strokeStyle = 'rgba(70, 22, 34, 0.9)';
   g.strokeText(BRAND, w / 2, h / 2); g.fillStyle = '#fff6e6'; g.fillText(BRAND, w / 2, h / 2);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = flipY;
@@ -63,7 +63,9 @@ const BUILD = {
     const button = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 8), toon(0xc23f55)); button.position.y = rad[1] + 0.008; g.add(button);
     if (text) {
       // a strip of the same shell over the front panel; u runs left to right there
-      const pl = 1.7, patch = new THREE.Mesh(new THREE.SphereGeometry(1.006, 48, 10, Math.PI / 2 - pl / 2, pl, 0.38, 0.5), letterMat(lettering(1024, 260, { size: 200 })));
+      // wide and low on the crown, so it still reads at the smallest size (the panda's head is
+      // about 100 px wide at scale 1)
+      const pl = 2.5, patch = new THREE.Mesh(new THREE.SphereGeometry(1.006, 64, 10, Math.PI / 2 - pl / 2, pl, 0.4, 0.5), letterMat(lettering(1024, 200, { size: 200, stroke: 0.12 })));
       patch.scale.copy(shell.scale); patch.renderOrder = 3; patch.userData.lettering = true; g.add(patch);
     }
     g.position.copy(head.c); g.rotation.set(-0.08, 0, 0.04);
@@ -230,13 +232,13 @@ export class Wardrobe {
     delete this.items[slot];
   }
 
-  /** The night cap may go on: nothing on the head, or it is well on its way off. */
   /** The items not on the panda right now (taken off, or on their way off or back). */
   loose() { const out = []; for (const it of Object.values(this.items)) if (it.k > 0) out.push(it.group); return out; }
 
   /** For checks: the measured head. */
   shape() { return { c: this.head.c.toArray().map(v => +v.toFixed(3)), r: this.head.r.toArray().map(v => +v.toFixed(3)) }; }
 
+  /** The night cap may go on: nothing on the head, or it is well on its way off. */
   headClear() { const h = this.items.head; return !h || h.k > 0.55; }
 
   /** Once a frame, after the panda's pose: off = it is (going) to sleep. Returns the paws'
