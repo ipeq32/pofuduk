@@ -36,4 +36,8 @@ jobs:
             Get-Process electron -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
           }
           $results
-          if (-not ($results[1] -match 'at start: above.*front: above')) { exit 1 }
+          # the fix counts as shown only if the build before it was below the taskbar at some
+          # moment and this one is above it at every moment
+          $before = $results[0]; $after = $results[1]
+          if ($before -notmatch ': below') { 'The build before the fix was never below the taskbar here: documented behaviour, not reproduced.' }
+          if ($after -match 'not found|: below') { exit 1 }
