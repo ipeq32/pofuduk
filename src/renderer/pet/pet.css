@@ -30,3 +30,5 @@ html, body { background: transparent; overflow: hidden; user-select: none; -webk
 .p.crumb.leaf { border-radius: 60% 0; }
 .p.note { color: #5fb466; font-size: 18px; text-shadow: 0 1px 0 #fff; }
 .p.sweat { font-size: 13px; }
+.p.sprite { line-height: 0; filter: drop-shadow(0 1px 0 rgba(255, 255, 255, .6)); }
+.p.snow { color: #fff; font-size: 12px; text-shadow: 0 0 2px #8eaaf0, 0 1px 0 #8eaaf0; }

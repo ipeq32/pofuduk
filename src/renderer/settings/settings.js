@@ -154,8 +154,11 @@ const PAGES = {
           ];
         })(),
         row('Sallanma hassasiyeti', 'Ne kadar sallayınca başı dönsün?', select('behavior.shakeSensitivity', [['low', 'Az'], ['normal', 'Normal'], ['high', 'Çok']])),
+        row('Ziyaretçiler', 'Arada bir bir kuş uçup geçer (panda yakalamaya çalışır), baharla yazın kelebek burnuna konar, kışın kar yağar. Hepsi uydurma; bilgisayardan bir şey okunmaz.', toggle('behavior.visitors')),
+        row('Oyunlar', 'Sağ tık menüsünde Oyna altında: Top sektirme, Kuş avı, Ce-ee. Oyun sırasında pandaya tıklayarak oynarsın.', toggle('behavior.games')),
       ),
-      card('Dene', null, h('div', { class: 'buttons' }, act('dance', 'Dans 💃'), act('wave', 'El salla 👋'), act('jump', 'Zıpla'), act('eat', 'Bambu ye 🎋'), act('spin', 'Dön'), act('celebrate', 'Kutla 🎉'), act('sleep', 'Uyu 💤'), act('wake', 'Uyan'))),
+      card('Dene', null, h('div', { class: 'buttons' }, act('dance', 'Dans 💃'), act('wave', 'El salla 👋'), act('jump', 'Zıpla'), act('eat', 'Bambu ye 🎋'), act('spin', 'Dön'), act('celebrate', 'Kutla 🎉'), act('sleep', 'Uyu 💤'), act('wake', 'Uyan')),
+        h('div', { class: 'buttons' }, act('visit:bird', 'Kuş 🐦'), act('visit:butterfly', 'Kelebek 🦋'), act('visit:snow', 'Kar ❄️'), act('game:ball', 'Top sektirme 🏐'), act('game:birds', 'Kuş avı'), act('game:peek', 'Ce-ee 🙈'))),
     ];
   },
 

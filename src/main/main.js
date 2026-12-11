@@ -261,6 +261,12 @@ function petMenu() {
       { label: 'Bir kenara otur', icon: 'sit', click: () => pandaAction('sit') },
       { label: 'Uyu', icon: 'sleep', click: () => pandaAction('sleep') },
       { label: 'Uyan', icon: 'sun', click: () => pandaAction('wake') },
+      ...(s.behavior.games !== false ? [
+        { type: 'separator' },
+        { label: 'Oyun: Top sektirme', icon: 'ball', click: () => pandaAction('game:ball') },
+        { label: 'Oyun: Kuş avı', icon: 'bird', click: () => pandaAction('game:birds') },
+        { label: 'Oyun: Ce-ee', icon: 'peek', click: () => pandaAction('game:peek') },
+      ] : []),
     ] },
     { type: 'separator' },
     { label: 'Ekranda dolaşsın', icon: 'wander', checked: !!s.behavior.wander, click: (on) => settings.set({ behavior: { wander: on } }) },

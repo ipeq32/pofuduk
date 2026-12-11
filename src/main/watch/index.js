@@ -257,6 +257,14 @@ class Awareness {
     const hi = name ? `${name}, ` : '';
     const out = ['Su içmeyi unutma 💧', 'Göz molası: 20 saniye uzağa bak 👀', 'Omuzlarını bir gevşet, ben de esniyorum 🙆', 'Bambu molası verelim mi? 🎋',
       'Dik otur, pandalar bile düzgün oturur 🐼', 'Kaydettin mi? Ctrl+S her zaman dostumuzdur 💾', `${hi}bugün harika gidiyorsun!`, 'Bir şarkı açsak mı? 🎵', 'Arada bir ayağa kalkıp gerinmek iyi gelir 🤸'];
+    // just for fun; none of these says anything about what is on the screen
+    out.push('Bugün hiç bambu yemedim. Yani… sadece üç tane 🎋', 'Pandalar günde 14 saat yemek yer. Bu konuda çok çalışkanım.',
+      'Ben siyah-beyaz bir ayıyım, fotoğraf filtresi değil 📸', 'Çalışırken ben de buradayım. Moral desteği 🐼',
+      'Yanaklarımı sıkmak serbest, ama nazik ol 😊', 'Atkım var, üşümem. Ama bir bambu çayına hayır demem ☕',
+      'Kendi kendime konuşuyorum… yok yok, seninle konuşuyorum!', 'Biliyor muydun? Pandalar zıplayabilir. Ben mesela çok zıplarım.',
+      'Bambu fiyatları yine artmış… şaka şaka, bedava 🎋', 'Ayaklarımı gıdıklama. Ciddiyim. Hihi.',
+      'Bir gün o pencerenin en tepesine çıkacağım 🧗', 'Kuşlar beni çok seviyor. Ben de onları yakalamayı 🐦');
+    if (this.settings.get().behavior?.games !== false) out.push('Top oynayalım mı? Sağ tık → Oyna → Top sektirme 🏐', 'Ce-ee oynayalım mı? Sağ tık menüsünde var 🙈');
     if (h >= 6 && h < 10) out.push(`${hi}günaydın! Kahven hazır mı? ☕`);
     if (h >= 12 && h < 14) out.push('Öğle yemeği vakti geldi mi? 🍜');
     if (h >= 17 && h < 19) out.push('Akşam oluyor, bugünlük yeter mi? 🌇');

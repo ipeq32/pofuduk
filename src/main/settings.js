@@ -53,6 +53,8 @@ const DEFAULTS = {
     shakeSensitivity: 'normal', // low | normal | high
     windowSeats: true,        // lands and sits on other windows' top edges
     windowVisits: true,       // now and then jumps onto one by itself
+    visitors: true,           // a bird flies by, a butterfly lands on its nose, snow in winter
+    games: true,              // the games under "Oyna" (ball, bird hunt, peekaboo)
   },
   model: {
     active: 'ollama',
