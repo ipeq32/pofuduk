@@ -169,9 +169,9 @@ class Settings extends EventEmitter {
       // 0.1.2 and before had a single accessory: it moves to its place
       const a = this.data.appearance, old = a.accessory;
       if (old !== undefined) {
-        // 0.1.2 had one item and none by default: what someone chose there stays exactly as it was
-        // (no scarf appears for them); the scarf is the default only for new installs
-        if (!raw.appearance?.accessories) a.accessories = { head: old === 'bow' || old === 'leaf' ? old : 'none', face: 'none', neck: old === 'scarf' ? 'scarf' : 'none' };
+        // 0.1.2 had one item: a bow or a leaf stays on the head, and everyone gets the scarf
+        // (it can be taken off in the settings)
+        if (!raw.appearance?.accessories) a.accessories = { head: old === 'bow' || old === 'leaf' ? old : 'none', face: 'none', neck: 'scarf' };
         delete a.accessory;
       }
       // keep providers that exist in defaults even if the saved list predates them, each in its
