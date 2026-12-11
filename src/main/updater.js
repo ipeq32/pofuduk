@@ -38,7 +38,9 @@ function installKind() {
     if (!bundle || bundle.startsWith('/Volumes/')) return 'manual';            // run from the disk image
     try { fs.accessSync(path.dirname(bundle), fs.constants.W_OK); return 'mac'; } catch { return 'manual'; }
   }
-  if (process.env.APPIMAGE) return 'appimage';
+  if (process.env.APPIMAGE) {
+    try { fs.accessSync(path.dirname(process.env.APPIMAGE), fs.constants.W_OK); return 'appimage'; } catch { return 'manual'; }
+  }
   let type = '';
   try { type = fs.readFileSync(path.join(process.resourcesPath, 'package-type'), 'utf8').trim(); } catch {}
   // .rpm: not tried yet on a real system, so its users get the release page for now
@@ -83,8 +85,7 @@ class Updater {
     autoUpdater.setFeedURL({ provider: 'generic', url: process.env.POFUDUK_UPDATE_FEED || FEED });
     autoUpdater.on('download-progress', (p) => this.set({ status: 'downloading', percent: Math.round(p.percent || 0) }));
     autoUpdater.on('error', (e) => { if (this.state.status === 'downloading' || this.state.status === 'installing') this.fail(e); });
-    if (process.platform === 'linux') autoUpdater.on('appimage-filename-updated', (file) => { this.newAppImage = file; });
-    this.updater = autoUpdater;
+        this.updater = autoUpdater;
     return autoUpdater;
   }
 
@@ -93,7 +94,7 @@ class Updater {
     if (!app.isPackaged) { if (manual) this.set({ status: 'error', error: 'Kaynak koddan çalışıyor: güncellemek için git pull yeterli.' }); return this.state; }
     if (['checking', 'downloading', 'installing'].includes(this.state.status)) return this.state;
     const before = this.state.status;
-    this.set({ status: 'checking', error: '' });
+    this.set({ status: 'checking', error: '', detail: '' });
     try {
       const r = await this.load().checkForUpdates();
       const info = r?.updateInfo, newer = !!r?.isUpdateAvailable;
@@ -107,7 +108,7 @@ class Updater {
       }
     } catch (e) {
       // offline, the feed is missing or malformed, no file for this system: no update
-      if (manual) this.set({ status: 'error', error: friendly(e) });
+      if (manual) this.fail(e);
       else this.set({ status: before === 'available' ? 'available' : 'idle' });
     }
     return this.state;
@@ -118,23 +119,50 @@ class Updater {
     if (this.state.status !== 'available' && this.state.status !== 'error') return this.state;
     if (!this.info) { await this.check(true); if (this.state.status !== 'available') return this.state; }
     if (this.kind === 'manual') { shell.openExternal(PAGE); return this.state; }
-    this.set({ status: 'downloading', percent: 0, error: '' });
+    this.set({ status: 'downloading', percent: 0, error: '', detail: '' });
     try {
       if (this.kind === 'mac') return await this.installMac();
       await this.updater.downloadUpdate();
       this.set({ status: 'installing' });
+      if (this.kind === 'appimage') return this.installAppImage();
       // silent, and start again afterwards; a failed .deb install (password refused) keeps this
-      // copy running and reports the error. The new AppImage is started before this copy has
-      // quit: without the single-instance lock released it would see this copy and leave.
-      setImmediate(() => {
-        if (this.kind === 'appimage') app.releaseSingleInstanceLock();
-        this.updater.quitAndInstall(true, true);
-      });
+      // copy running and reports the error
+      setImmediate(() => this.updater.quitAndInstall(true, true));
     } catch (e) { this.fail(e); }
     return this.state;
   }
 
-  fail(e) { this.set({ status: 'error', error: friendly(e) }); }
+  // error: for the user; detail: the original message, shown on hover
+  fail(e) { this.set({ status: 'error', error: friendly(e), detail: String(e?.message || e || '').split('\n')[0].slice(0, 300) }); }
+
+  // AppImage: the downloaded file (checked against its sha512) takes the old one's place: under
+  // its own name when the old name carries a version (Pofuduk-0.1.2-….AppImage), else under the
+  // old name. A small bash script starts it once this copy has exited. Not electron-updater's
+  // own AppImage install: it starts the new copy from this process, which hands it this
+  // process's open files, and the old AppImage then stays mounted until the new copy quits.
+  // Nor Electron's relaunch: its helper runs from the old AppImage's mount, which goes away as
+  // this copy exits, and the new copy never started. The script closes what it inherited first.
+  installAppImage() {
+    const old = process.env.APPIMAGE, file = this.updater.installerPath;
+    const entry = (this.info.files || []).find(f => f.url.endsWith('.AppImage'));
+    if (!old || !file || !entry) throw new Error('Güncelleme dosyası bulunamadı.');
+    const name = path.basename(new URL(entry.url, 'file:///').pathname);
+    const dest = /\d+\.\d+\.\d+/.test(path.basename(old)) ? path.join(path.dirname(old), name) : old;
+    const temp = path.join(path.dirname(dest), `.${name}.yeni`);
+    try { fs.renameSync(file, temp); } catch { fs.copyFileSync(file, temp); fs.rmSync(file, { force: true }); }
+    fs.chmodSync(temp, 0o755);
+    fs.renameSync(temp, dest);
+    if (dest !== old) fs.rmSync(old, { force: true });
+    const env = { ...process.env, POFUDUK_PID: String(process.pid), POFUDUK_NEW: dest };
+    for (const k of ['APPIMAGE', 'APPDIR', 'ARGV0', 'OWD']) delete env[k];
+    spawn('/bin/bash', ['-c', [
+      'for f in /proc/$$/fd/*; do n=${f##*/}; [ "$n" -gt 2 ] 2>/dev/null && eval "exec $n>&-"; done',
+      'while kill -0 "$POFUDUK_PID" 2>/dev/null; do sleep 0.3; done',
+      'unset POFUDUK_PID; exec "$POFUDUK_NEW"',
+    ].join('\n')], { detached: true, stdio: 'ignore', cwd: '/', env }).unref();
+    setImmediate(() => app.quit());
+    return this.state;
+  }
 
   // macOS: the .zip of this architecture from latest-mac.yml, checked against its sha512 and
   // unpacked next to the app; once Pofuduk has quit, a small script swaps the bundles and opens

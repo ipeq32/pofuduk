@@ -414,7 +414,7 @@ function updatesCard() {
     : ['checking', 'downloading', 'installing'].includes(u.status) ? null
       : btn('Şimdi denetle', () => api.invoke('update:check'));
   return card('Güncellemeler', null,
-    row(`Sürüm ${esc(STATE.version || '')}`, text, action),
+    (() => { const r = row(`Sürüm ${esc(STATE.version || '')}`, text, action); if (u.status === 'error' && u.detail) r.title = u.detail; return r; })(),
     row('Yeni sürümleri denetle', 'Açılıştan bir dakika sonra ve altı saatte bir GitHub’daki son sürümün bilgi dosyasını okur. Yeni sürüm varsa haber verir; sen istemeden indirmez.', toggle('updates.check')),
   );
 }

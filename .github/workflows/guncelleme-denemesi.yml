@@ -1,7 +1,8 @@
 # In-app updates, end to end, without publishing anything: two builds of this commit (0.1.80 and
 # 0.1.81), the older one installed, a local server playing the newest GitHub release with the
 # newer one, then the settings page's "check" and "update" (src/main/updater.js) driven over the
-# debugging port. Passes when 0.1.81 is installed, running again and the settings survived.
+# debugging port. Passes when 0.1.81 is installed, the old process has exited, the running app
+# answers as 0.1.81 (Electron puts the version in its user agent) and the settings survived.
 name: Güncelleme denemesi
 
 on:
@@ -40,20 +41,23 @@ jobs:
           "desktop shortcut after install: $(Test-Path $lnk)"; Remove-Item $lnk -ErrorAction SilentlyContinue
           New-Item -ItemType Directory "$env:APPDATA\pofuduk" -Force | Out-Null
           '{"version": 1, "general": {"name": "Deneme"}}' | Set-Content "$env:APPDATA\pofuduk\settings.json"
-          Start-Process python -ArgumentList '-m', 'http.server', '8123', '--directory', 'distB'
+          Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', 'distB'
+          for ($i = 0; $i -lt 30; $i++) { try { Invoke-WebRequest http://127.0.0.1:8123/latest.yml -UseBasicParsing -TimeoutSec 2 | Out-Null; 'feed up'; break } catch { Start-Sleep 1 } }
           $env:POFUDUK_GPU = 'software'
-          Start-Process $exe -ArgumentList '--settings'
+          $old = Start-Process $exe -ArgumentList '--settings' -PassThru
           node .github/guncelleme/update.mjs 9333 0.1.81
           if ($LASTEXITCODE) { exit 1 }
+          $ua = ''
           for ($i = 0; $i -lt 90; $i++) {
             Start-Sleep 2
-            $v = (Get-Item $exe -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
-            if ($v -like '0.1.81*' -and (Get-Process Pofuduk -ErrorAction SilentlyContinue)) { break }
+            try { $ua = (Invoke-RestMethod http://127.0.0.1:9333/json/version -TimeoutSec 3).'User-Agent' } catch { $ua = '' }
+            if ($ua -match 'ofuduk/0\.1\.81') { break }
           }
-          $running = [bool](Get-Process Pofuduk -ErrorAction SilentlyContinue)
+          $v = (Get-Item $exe -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
+          $oldGone = -not (Get-Process -Id $old.Id -ErrorAction SilentlyContinue)
           $kept = Select-String -Path "$env:APPDATA\pofuduk\settings.json" -Pattern '"name": "Deneme"' -Quiet
-          "after: version $v, running $running, settings kept $kept, desktop shortcut back $(Test-Path $lnk)"
-          if (-not ($v -like '0.1.81*') -or -not $running -or -not $kept -or (Test-Path $lnk)) { exit 1 }
+          "after: file version $v, running $ua, old process gone $oldGone, settings kept $kept, desktop shortcut back $(Test-Path $lnk)"
+          if (-not ($v -like '0.1.81*') -or -not ($ua -match 'ofuduk/0\.1\.81') -or -not $oldGone -or -not $kept -or (Test-Path $lnk)) { exit 1 }
 
   linux-appimage:
     runs-on: ubuntu-latest
@@ -78,20 +82,21 @@ jobs:
           POFUDUK_GPU: software
         run: |
           mkdir -p ~/Apps && cp distA/Pofuduk-0.1.80-linux-x86_64.AppImage ~/Apps/ && chmod +x ~/Apps/*.AppImage
-          (cd distB && python3 -m http.server 8123 >/dev/null 2>&1 &)
+          (cd distB && python3 -m http.server 8123 --bind 127.0.0.1 >/dev/null 2>&1 &)
           mkdir -p ~/.config/pofuduk && echo '{"version": 1, "general": {"name": "Deneme"}}' > ~/.config/pofuduk/settings.json
           Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 & export DISPLAY=:99; sleep 1
           ~/Apps/Pofuduk-0.1.80-linux-x86_64.AppImage --settings > app.log 2>&1 &
           # a menu entry made by this copy: it must follow the new file
           node .github/guncelleme/cdp.mjs 9333 settings/index.html 'window.pofuduk.invoke("settings:desktop", "menu", true).then(d => d.menu)'
           echo "menu before: $(grep -m1 '^Exec=' ~/.local/share/applications/pofuduk.desktop)"
+          old=$(pgrep -f 'Pofuduk-0.1.80-linux-x86_64.AppImage --settings' | tr '\n' ' '); echo "old processes: $old"
           node .github/guncelleme/update.mjs 9333 0.1.81
-          new=~/Apps/Pofuduk-0.1.81-linux-x86_64.AppImage
-          for i in $(seq 60); do sleep 2; [ -f $new ] && pgrep -f 'Pofuduk-0.1.81' >/dev/null && break; done
-          sleep 10    # the new copy points the menu entry at itself as it starts
-          echo "files: $(ls ~/Apps | tr '\n' ' ')"; pgrep -af 'Pofuduk-0' | cut -c1-120
+          for i in $(seq 60); do sleep 2; ua=$(curl -s -m 3 http://127.0.0.1:9333/json/version | grep -o 'ofuduk/[0-9.]*'); [ "$ua" = ofuduk/0.1.81 ] && break; done
+          sleep 5     # the new copy points the menu entry at itself as it starts
+          echo "files: $(ls ~/Apps | tr '\n' ' '), running: $ua"; ps -eo pid,etimes,args | grep -i '[p]ofuduk' | grep -v 'type=' | cut -c1-120
           echo "menu after: $(grep -m1 '^Exec=' ~/.local/share/applications/pofuduk.desktop)"
-          [ -f $new ] && [ ! -e ~/Apps/Pofuduk-0.1.80-linux-x86_64.AppImage ] && pgrep -f 'Pofuduk-0.1.81' >/dev/null \
+          for p in $old; do kill -0 $p 2>/dev/null && { echo "old process $p still running"; exit 1; }; done
+          [ "$ua" = ofuduk/0.1.81 ] && [ -f ~/Apps/Pofuduk-0.1.81-linux-x86_64.AppImage ] && [ ! -e ~/Apps/Pofuduk-0.1.80-linux-x86_64.AppImage ] \
             && grep -q '^Exec=.*Pofuduk-0.1.81' ~/.local/share/applications/pofuduk.desktop \
             && grep -q '"name": "Deneme"' ~/.config/pofuduk/settings.json || { tail -30 app.log; exit 1; }
 
@@ -120,14 +125,16 @@ jobs:
         run: |
           sudo apt-get install -y ./distA/Pofuduk-0.1.80-linux-amd64.deb
           echo "installed: $(dpkg-query -W -f '${Version}' pofuduk), package-type: $(cat /opt/Pofuduk/resources/package-type)"
-          (cd distB && python3 -m http.server 8123 >/dev/null 2>&1 &)
+          (cd distB && python3 -m http.server 8123 --bind 127.0.0.1 >/dev/null 2>&1 &)
           mkdir -p ~/.config/pofuduk && echo '{"version": 1, "general": {"name": "Deneme"}}' > ~/.config/pofuduk/settings.json
           Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 & export DISPLAY=:99; sleep 1
           pofuduk --settings > app.log 2>&1 &
+          node .github/guncelleme/cdp.mjs 9333 settings/index.html 'true' >/dev/null
+          old=$(pgrep -o -f '^/opt/Pofuduk/pofuduk'); echo "old main process: $old"
           node .github/guncelleme/update.mjs 9333 0.1.81
-          for i in $(seq 60); do sleep 2; [ "$(dpkg-query -W -f '${Version}' pofuduk)" = 0.1.81 ] && pgrep -x pofuduk >/dev/null && break; done
-          echo "after: $(dpkg-query -W -f '${Version}' pofuduk), running: $(pgrep -x pofuduk | head -1)"
-          [ "$(dpkg-query -W -f '${Version}' pofuduk)" = 0.1.81 ] && pgrep -x pofuduk >/dev/null \
+          for i in $(seq 60); do sleep 2; ua=$(curl -s -m 3 http://127.0.0.1:9333/json/version | grep -o 'ofuduk/[0-9.]*'); [ "$ua" = ofuduk/0.1.81 ] && break; done
+          echo "after: package $(dpkg-query -W -f '${Version}' pofuduk), running: $ua, old process still there: $(kill -0 $old 2>/dev/null && echo yes || echo no)"
+          [ "$(dpkg-query -W -f '${Version}' pofuduk)" = 0.1.81 ] && [ "$ua" = ofuduk/0.1.81 ] && ! kill -0 $old 2>/dev/null \
             && grep -q '"name": "Deneme"' ~/.config/pofuduk/settings.json || { tail -30 app.log; exit 1; }
 
   mac:
@@ -149,13 +156,15 @@ jobs:
           ditto distA/mac-arm64/Pofuduk.app /Applications/Pofuduk.app
           plist=/Applications/Pofuduk.app/Contents/Info.plist
           echo "installed: $(defaults read $plist CFBundleShortVersionString)"
-          (cd distB && python3 -m http.server 8123 >/dev/null 2>&1 &)
+          (cd distB && python3 -m http.server 8123 --bind 127.0.0.1 >/dev/null 2>&1 &)
           cfg="$HOME/Library/Application Support/pofuduk"; mkdir -p "$cfg"
           echo '{"version": 1, "general": {"name": "Deneme"}}' > "$cfg/settings.json"
-          /Applications/Pofuduk.app/Contents/MacOS/Pofuduk --settings > app.log 2>&1 &
+          /Applications/Pofuduk.app/Contents/MacOS/Pofuduk --settings > app.log 2>&1 & old=$!
           node .github/guncelleme/update.mjs 9333 0.1.81
-          for i in $(seq 60); do sleep 2; [ "$(defaults read $plist CFBundleShortVersionString 2>/dev/null)" = 0.1.81 ] && pgrep -f 'Pofuduk.app/Contents/MacOS/Pofuduk' >/dev/null && break; done
-          echo "after: $(defaults read $plist CFBundleShortVersionString 2>/dev/null), running: $(pgrep -f 'Pofuduk.app/Contents/MacOS/Pofuduk' | head -1), left over: $(ls -d /Applications/Pofuduk.app.* 2>/dev/null)"
-          [ "$(defaults read $plist CFBundleShortVersionString)" = 0.1.81 ] && pgrep -f 'Pofuduk.app/Contents/MacOS/Pofuduk' >/dev/null \
+          # macOS opens the new copy itself (open), without this shell's environment: no debugging
+          # port there, so the new process is told apart from the old one by its id
+          for i in $(seq 60); do sleep 2; new=$(pgrep -f 'Pofuduk.app/Contents/MacOS/Pofuduk$' | grep -vx "$old" | head -1); [ "$(defaults read $plist CFBundleShortVersionString 2>/dev/null)" = 0.1.81 ] && [ -n "$new" ] && break; done
+          echo "after: $(defaults read $plist CFBundleShortVersionString 2>/dev/null), new process: $new, old still there: $(kill -0 $old 2>/dev/null && echo yes || echo no), left over: $(ls -d /Applications/Pofuduk.app.* 2>/dev/null)"
+          [ "$(defaults read $plist CFBundleShortVersionString)" = 0.1.81 ] && [ -n "$new" ] && ! kill -0 $old 2>/dev/null \
             && ! ls -d /Applications/Pofuduk.app.* >/dev/null 2>&1 \
             && grep -q '"name": "Deneme"' "$cfg/settings.json" || { tail -30 app.log; exit 1; }
