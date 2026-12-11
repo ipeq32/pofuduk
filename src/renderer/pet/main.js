@@ -2,6 +2,7 @@
 // (blinking, wandering, sleeping, reacting to clicks, shakes, pets and finished tasks).
 import * as THREE from 'app://pofuduk/vendor/three/three.module.js';
 import { loadPanda, SignTexture } from './model.js';
+import { Wardrobe } from './accessories.js';
 import { Sounds } from '../shared/sounds.js';
 
 const api = window.pofuduk;
@@ -67,31 +68,9 @@ function makeShadow() {
   return m;
 }
 
-// ---- accessories (procedural, attached to contract nodes) --------------------------------------
-let accessory = null;
-function applyAccessory(kind) {
-  if (accessory) { accessory.parent?.remove(accessory); accessory = null; shapeMeshes = null; }
-  if (!kind || kind === 'none' || !N.Head) return;
-  const toon = (c) => new THREE.MeshToonMaterial({ color: c });
-  const g = new THREE.Group(); g.name = 'Accessory';
-  if (kind === 'bow') {
-    const m = toon(0xf37f9f);
-    for (const s of [1, -1]) { const w = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.09, 16), m); w.rotation.z = s * Math.PI / 2; w.position.x = s * 0.045; g.add(w); }
-    g.add(new THREE.Mesh(new THREE.SphereGeometry(0.025, 12, 10), m));
-    g.position.set(-0.13, 0.39, 0.1); g.rotation.z = 0.35; N.Head.add(g);
-  } else if (kind === 'scarf') {
-    const m = toon(0xe2556a);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.045, 12, 32), m); ring.rotation.x = Math.PI / 2 - 0.15; ring.scale.set(1.05, 0.95, 1); g.add(ring);
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.15, 0.03), m); tail.position.set(0.1, -0.07, 0.17); tail.rotation.z = 0.2; g.add(tail);
-    g.position.set(0, 0.3, 0.0); N.Body.add(g);
-  } else if (kind === 'leaf') {
-    const m = toon(0x8fd694);
-    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), m); leaf.scale.set(0.5, 1.5, 0.15); leaf.position.y = 0.06; g.add(leaf);
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.05, 6), toon(0x559d59)); g.add(stem);
-    g.position.set(0.05, 0.44, 0.02); g.rotation.z = -0.4; N.Head.add(g);
-  }
-  accessory = g; shapeMeshes = null; // re-collect for the window shape
-}
+// ---- accessories (accessories.js): head, face and neck items ------------------------------------
+let wardrobe = null, wearReach = null;
+function applyAccessory() { if (wardrobe?.apply(S.appearance)) shapeMeshes = null; }   // re-collect for the window shape
 
 // ---------------------------------------------------------------------------------------------
 // state
@@ -479,11 +458,13 @@ function collectShapeMeshes() {
     shapeMeshes.push(o);
   });
 }
-function modelRectPx() {
+// loose: items the panda took off (lying beside it, or on the way): left out here, they get
+// boxes of their own so the space between them and the panda stays click-through
+function modelRectPx(loose = []) {
   if (!shapeMeshes) collectShapeMeshes();
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const o of shapeMeshes) {
-    if (!isShown(o)) continue;
+    if (!isShown(o) || (loose.length && loose.some(g => isInside(o, g)))) continue;
     const box = o.geometry.boundingBox;
     for (let i = 0; i < 8; i++) {
       _v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z);
@@ -504,11 +485,12 @@ function updateShape(force) {
   const w = window.innerWidth, h = window.innerHeight;
   const rects = [];
   // margin: the shape lands a frame or so after the drawing; a fast hop moves ~15 px a frame
-  const pr = modelRectPx(); pr.x -= 14; pr.y -= 18; pr.width += 28; pr.height += 30;
+  const loose = wardrobe ? wardrobe.loose() : [];
+  const pr = modelRectPx(loose); pr.x -= 14; pr.y -= 18; pr.width += 28; pr.height += 30;
   // going up: cover the whole rise to the top of the hop now, the shape lags a frame or two
   const v = Math.max(hop.pending ? hop.pending.v : 0, hop.v);
   if (v > 0) { const up = (v * v / 19.6) * (L.h / VIEW_H); pr.y -= up; pr.height += up; }
-  rects.push(pr);
+  rects.push(pr, ...looseRectsPx(loose));
   // the bubble's own box, plus the pop-in's overshoot (it grows to ~106% from its tail)
   if (bubbleVisible) { const b = bubbleBox, ox = Math.ceil(b.width * 0.06), oy = Math.ceil(b.height * 0.06); rects.push({ x: b.x - 4 - ox, y: b.y - 4 - oy, width: b.width + 8 + 2 * ox, height: b.height + 16 + oy }); }
   // window shapes clip drawing too: cover where particles fly
@@ -788,6 +770,9 @@ function animate(dt) {
   mixPose(R, { x: 0.2, y: 0, z: -(1.5 + 0.6 * Math.sin(dph + Math.PI)) }, W.dance); mixPose(L, { x: 0.2, y: 0, z: 1.5 + 0.6 * Math.sin(dph) }, W.dance);
   mixPose(L, { x: 0.25, y: 0, z: 2.3 + 0.38 * waveOsc }, W.wave);
   mixPose(R, { x: SIGN_ARM.x, y: SIGN_ARM.y, z: SIGN_ARM.z + 0.06 * signBob }, W.sign);
+  // taking the hat (glasses…) off before sleep and back on after: the paw follows the item
+  if (wearReach?.R) mixPose(R, aimArm(N.Arm_R, wearReach.R.pos), wearReach.R.w);
+  if (wearReach?.L) mixPose(L, aimArm(N.Arm_L, wearReach.L.pos), wearReach.L.w);
   applyArm(N.Arm_R, arms.R, R); applyArm(N.Arm_L, arms.L, L);
   setRot(N.Leg_L, p.legLx, 0, 0); setRot(N.Leg_R, p.legRx, 0, 0);
   // ears lag behind vertical motion (secondary motion)
@@ -811,10 +796,11 @@ function animate(dt) {
   const blushOn = S?.appearance?.blush !== false;
   setVis('Blush_L', blushOn); setVis('Blush_R', blushOn);
   if (blushOn && N.Blush_L) { const b = 1 + 0.25 * W.happy + (chewing ? 0.18 + 0.08 * Math.abs(chewOsc) : 0); N.Blush_L.scale.setScalar(b); N.Blush_R.scale.setScalar(b); }
-  setVis('NightCap', W.sleep > 0.35);
+  setVis('NightCap', W.sleep > 0.35 && (!wardrobe || wardrobe.headClear()));
 
   // ---- props follow the paws
   N.Panda.updateMatrixWorld(true);
+  wearReach = wardrobe ? wardrobe.update(dt, st.sleeping || W.sleep > 0.3) : null;
   setVis('Laptop', W.work > 0.2);
   if (N.Laptop?.visible) {
     N.Laptop.position.copy(N.Laptop.userData.rest.p); N.Laptop.position.y += N.Panda.position.y - N.Panda.userData.rest.p.y;
@@ -1036,6 +1022,11 @@ function hitPanda(cx, cy) {
   return part;
 }
 function isShown(o) { while (o) { if (!o.visible) return false; o = o.parent; } return true; }
+function isInside(o, g) { while (o) { if (o === g) return true; o = o.parent; } return false; }
+const _box = new THREE.Box3();
+function looseRectsPx(loose) {
+  return loose.map(g => { _box.setFromObject(g, true); const r = projectBox(_box, scene); return { x: r.x - 10, y: r.y - 10, width: r.width + 20, height: r.height + 20 }; });
+}
 
 let press = null, moveInFlight = false, pendingMove = null;
 const samples = [];
@@ -1224,10 +1215,9 @@ function makeIcon() {
 }
 
 async function applySettings(s) {
-  const prevAcc = S?.appearance?.accessory;
   S = s; sounds.setSettings(s);
   if (outlineMat) outlineMat.visible = s.appearance.outline !== false;
-  if (N && prevAcc !== s.appearance.accessory) applyAccessory(s.appearance.accessory);
+  if (N) applyAccessory();
   if (s.sounds.taskDone === 'custom' && s.sounds.customTaskDoneFile) {
     const bytes = await api.invoke('sound:custom');
     if (bytes && !bytes.error) sounds.loadCustom(bytes, s.sounds.customTaskDoneFile);
@@ -1316,7 +1306,9 @@ async function start() {
   addSignPole();
   signTex = new SignTexture(N.Sign_FaceMesh);
   await document.fonts.load('900 40px Nunito').catch(() => {});
-  applyAccessory(S.appearance.accessory);
+  wardrobe = new Wardrobe({ nodes: N, scene, outlineMat });
+  document.body.dataset.head = JSON.stringify(wardrobe.shape());     // for checks
+  applyAccessory();
   if (S.sounds.taskDone === 'custom') applySettings(S);
   document.body.dataset.model = loaded.source;
   frame();

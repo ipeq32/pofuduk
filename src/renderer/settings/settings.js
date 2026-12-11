@@ -129,7 +129,10 @@ const PAGES = {
     const act = (a, l) => btn(l, () => api.invoke('pet:action', a));
     return [
       card('Görünüm', null,
-        row('Aksesuar', null, select('appearance.accessory', [['none', 'Yok'], ['bow', 'Fiyonk 🎀'], ['scarf', 'Atkı 🧣'], ['leaf', 'Yaprak 🍃']])),
+        row('Başında', 'Uyumadan önce çıkarıp yanına koyar.', select('appearance.accessories.head', [['none', 'Hiçbir şey'], ['cap', 'Şapka 🧢'], ['crown', 'Taç 👑'], ['headphones', 'Kulaklık 🎧'], ['flower', 'Çiçek 🌼'], ['bow', 'Fiyonk 🎀'], ['leaf', 'Yaprak 🍃']])),
+        row('Yüzünde', null, select('appearance.accessories.face', [['none', 'Hiçbir şey'], ['glasses', 'Gözlük 👓'], ['sunglasses', 'Güneş gözlüğü 🕶️']])),
+        row('Boynunda', null, select('appearance.accessories.neck', [['none', 'Hiçbir şey'], ['scarf', 'Atkı 🧣'], ['bowtie', 'Papyon 🎀']])),
+        row('“mozaik_panda” yazısı', 'Atkıda ve şapkada görünür. Yazı değiştirilemez; istersen kaldırabilirsin.', toggle('appearance.brandText')),
         row('Pembe yanaklar', null, toggle('appearance.blush')),
         row('Kontur çizgisi', 'Çizgi film görünümü.', toggle('appearance.outline')),
         row('Akıcılık', 'Tasarruf: en az işlemci. Akıcı: daha yumuşak hareket.', select('appearance.quality', [['saver', 'Tasarruf'], ['balanced', 'Dengeli'], ['smooth', 'Akıcı']])),

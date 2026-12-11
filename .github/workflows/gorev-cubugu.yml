@@ -1,0 +1,37 @@
+# Windows: is the panda's window above the taskbar? (Its legs hang over the taskbar's edge when
+# it sits there.) The build before the fix (branch guncelleme) and this commit, side by side.
+name: Görev çubuğu denemesi
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['aksesuar']
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Before and after
+        shell: pwsh
+        env:
+          POFUDUK_GPU: software
+        run: |
+          git worktree add ..\once origin/guncelleme 2>&1 | Out-Null
+          cmd /c mklink /J ..\once\node_modules node_modules | Out-Null
+          $results = @()
+          foreach ($run in @(@{ Label = 'before (guncelleme)'; Dir = (Resolve-Path ..\once).Path }, @{ Label = 'after (this commit)'; Dir = $PWD.Path })) {
+            $p = Start-Process node_modules\electron\dist\electron.exe -ArgumentList '.' -WorkingDirectory $run.Dir -PassThru
+            Start-Sleep 15
+            $results += & .github\gorev-cubugu\zsira.ps1 -Label $run.Label
+            Get-Process electron -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
+          }
+          $results
+          if (-not ($results[1] -match 'at start: above.*front: above')) { exit 1 }

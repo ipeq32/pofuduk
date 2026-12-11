@@ -527,7 +527,7 @@ app.whenReady().then(() => {
     win.broadcast('settings:changed', settings.publicView());
     refreshTray();
     if (data.general.scale !== before.general.scale) win.resizePet();
-    if (data.general.alwaysOnTop !== before.general.alwaysOnTop) win.pet?.setAlwaysOnTop(data.general.alwaysOnTop);
+    if (data.general.alwaysOnTop !== before.general.alwaysOnTop) win.setPetOnTop(data.general.alwaysOnTop);
     if (data.general.shortcutChat !== before.general.shortcutChat) registerShortcut();
     if (JSON.stringify(data.awareness) !== JSON.stringify(before.awareness)) awareness.apply(data);
     if (!SMOKE && data.updates?.check !== before.updates?.check) updater.start();

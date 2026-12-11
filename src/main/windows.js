@@ -87,6 +87,7 @@ class Windows {
       webPreferences: secureWebPrefs({ backgroundThrottling: false }),
     });
     lockDown(this.pet);
+    this.setPetOnTop(s.general.alwaysOnTop);
     // Linux/X11 cuts the window to the panda's shape (pet:shape). Windows and macOS have no
     // such shape: the window lets clicks through and still gets mouse moves, and the page says
     // when the pointer is over the panda (pet:hit).
@@ -159,6 +160,17 @@ class Windows {
     const cx = wx + O.px + O.bw / 2, ground = wy + O.pt + O.bh - O.gp;
     this.pet.setBounds({ x: Math.round(cx - L.bw / 2 - L.px), y: Math.round(ground + L.gp - L.bh - L.pt), width: L.ww, height: L.wh });
     this.sendViewport(true);
+  }
+
+  // Windows puts an always-on-top window of the default level ("floating") behind the taskbar,
+  // and the taskbar keeps itself above it: the legs the panda dangles over the taskbar's edge
+  // disappeared behind it. From "pop-up-menu" up the window stays above the taskbar (Electron's
+  // documented rule; the right-click menu uses the same level). macOS keeps the default: there
+  // the level decides about the Dock, and that is untested.
+  setPetOnTop(on) {
+    if (!this.pet) return;
+    if (IS_WIN && on) this.pet.setAlwaysOnTop(true, 'pop-up-menu');
+    else this.pet.setAlwaysOnTop(!!on);
   }
 
   // x, y: body position (top-left of the panda's drawing rect)

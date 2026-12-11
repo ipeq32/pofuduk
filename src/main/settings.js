@@ -33,7 +33,11 @@ const DEFAULTS = {
   // version the panda told about
   updates: { check: true, announced: '' },
   appearance: {
-    accessory: 'none',        // none | bow | scarf | leaf
+    // one item per place: head (cap | crown | headphones | flower | bow | leaf), face (glasses |
+    // sunglasses), neck (scarf | bowtie); 'none' leaves it empty. The cap and the scarf carry the
+    // fixed "mozaik_panda" lettering while brandText is on (it can be turned off, not changed).
+    accessories: { head: 'none', face: 'none', neck: 'scarf' },
+    brandText: true,
     blush: true,
     outline: true,
     quality: 'balanced',      // saver | balanced | smooth
@@ -162,6 +166,12 @@ class Settings extends EventEmitter {
     try {
       const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       this.data = deepMerge(structuredClone(DEFAULTS), raw);
+      // 0.1.2 and before had a single accessory: it moves to its place
+      const a = this.data.appearance, old = a.accessory;
+      if (old !== undefined) {
+        if (!raw.appearance?.accessories && old !== 'none') a.accessories[{ scarf: 'neck' }[old] || 'head'] = old;
+        delete a.accessory;
+      }
       // keep providers that exist in defaults even if the saved list predates them, each in its
       // place in the default order (after the default that comes before it)
       const list = this.data.model.providers;
