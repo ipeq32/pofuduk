@@ -110,7 +110,7 @@ const DEFAULTS = {
   // agents finishing their work, system health, and a word now and then.
   awareness: {
     aiUsage: { enabled: true, levels: [80, 95], pace: true, resets: true, stale: true, onlyIncluded: false },
-    agents: { enabled: true, claude: true, codex: true, others: true, minSeconds: 60, style: 'sign', system: false },
+    agents: { enabled: true, claude: true, codex: true, others: true, asks: true, minSeconds: 60, style: 'sign', system: false },
     system: { enabled: true, cpu: true, ram: true, disk: true, temp: true, updates: true, uptime: true, uptimeDays: 7 },
     chatter: { enabled: true, every: 'sometimes', usage: true, system: true, fun: true },
     maxPerHour: 6,

@@ -96,8 +96,9 @@ class Awareness {
       case 'stale':
         return { level: 'info', text: `${e.account} kullanım verisi bir süredir güncellenmiyor, oturumun düşmüş olabilir.` };
       case 'agent-done': {
-        // state: done (exact marker), error, waiting (asks you something), stopped (the log went
-        // quiet and its format doesn't say which: finished, or waiting for you)
+        // state: done (exact marker), error, question (asks you a question), plan (waits for its
+        // plan to be approved), waiting (asks you something else: an approval…), stopped (the log
+        // went quiet and its format doesn't say which: finished, or waiting for you)
         const who = AGENT[e.agent] || e.name || e.agent, short = SHORT[e.agent] || e.short || who, cfg = this.settings.get().awareness?.agents || {};
         const st = e.state || 'done';
         const dur = e.durationMs >= 60_000 ? ` (${span(e.durationMs / 1000)} sürdü)` : '';
@@ -106,15 +107,18 @@ class Awareness {
           done: `${who}${where} işini bitirdi${dur}.`,
           error: `${who}${where} bir hatayla durdu${dur}.`,
           waiting: `${who}${where} senden bir yanıt ya da onay bekliyor.`,
+          question: `${who}${where} sana bir soru soruyor.`,
+          plan: `${who}${where} planını hazırladı, onayını bekliyor.`,
           stopped: `${who}${where} durdu${dur}: işini bitirdi ya da senden bir şey bekliyor.`,
         }[st];
-        if (e.text) text += ` ${e.text}`;
+        if (e.text) text += st === 'plan' ? ` Plan: ${e.text}` : ` ${e.text}`;
         const hot = this.hotUsage(); if (hot) text += ` Bu arada ${hot}.`;
-        const sign = { done: `${short} bitti!`, error: `${short} durdu`, waiting: `${short} bekliyor`, stopped: `${short} durdu` }[st];
-        const title = { done: `${who} işini bitirdi`, error: `${who} bir hatayla durdu`, waiting: `${who} seni bekliyor`, stopped: `${who} durdu` }[st];
+        const sign = { done: `${short} bitti!`, error: `${short} durdu`, waiting: `${short} bekliyor`, question: `${short} soruyor`, plan: `${short}: plan hazır`, stopped: `${short} durdu` }[st];
+        const title = { done: `${who} işini bitirdi`, error: `${who} bir hatayla durdu`, waiting: `${who} seni bekliyor`, question: `${who} sana soru soruyor`, plan: `${who} plan onayını bekliyor`, stopped: `${who} durdu` }[st];
+        const asks = st === 'waiting' || st === 'question' || st === 'plan';
         return {
-          level: 'done', sound: { error: 'error', waiting: 'approval' }[st] || 'taskDone', text, style: cfg.style || 'sign',
-          sign: { kind: { error: 'error', waiting: 'approval' }[st] || 'done', text: sign, sub: e.title || e.project || '' },
+          level: 'done', sound: st === 'error' ? 'error' : asks ? 'approval' : 'taskDone', text, style: cfg.style || 'sign',
+          sign: { kind: st === 'error' ? 'error' : asks ? 'approval' : 'done', text: sign, sub: e.title || e.project || '' },
           notifyTitle: title, notifyBody: [e.title || e.project, e.text].filter(Boolean).join('\n'), systemToo: !!cfg.system,
         };
       }

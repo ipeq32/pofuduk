@@ -43,6 +43,7 @@ Pofuduk zaten açıksa bu komutlar çalışan pandaya iletilir. Windows'ta kurul
 |---|---|---|---|
 | Panda, sohbet, görevler, sesler | ✓ | ✓ | ✓ |
 | Claude Code / Codex iş bitti haberi | ✓ | ✓ | ✓ |
+| Ajan soru sorunca, plan onayı beklerken haber | ✓ | ✓ | ✓ |
 | İşlemci, bellek, disk, uzun süre açık kalma uyarıları | ✓ | ✓ | ✓ |
 | Bekleyen güncelleme | ✓ (çekirdek, NVIDIA: yeniden başlatma) | ✓ (Windows Update: yeniden başlatma) | ✓ (macOS'un bulduğu güncellemeler) |
 | İşlemci ısınması | ✓ (°C, hwmon) | ✓ (°C, ACPI ısı bölgeleri; her anakart bildirmez) | ✓ (ısı yüzünden yavaşlama; °C root ister) |
@@ -170,7 +171,21 @@ Her bölüm ayrı ayrı açılıp kapatılabilir. Önemsiz tepkiler saatte en fa
   İlk açılışta mevcut durumu sessizce öğrenir, yani eski uyarıları tekrarlamaz. Sistem bildirimlerini ai-usage zaten gönderdiği için Pofuduk yalnızca kendisi tepki verir. Bir işin bitişini haber verirken limit ısınmışsa onu da ekler.
 - **Yapay zeka işini bitirince.** Claude Code (`~/.claude/projects`) ve Codex (`~/.codex/sessions`) kayıt dosyalarının yalnızca sonuna eklenenleri okur; bu araçların ayarlarına dokunmaz. Terminaldeki Claude Code'u da, Claude masaüstü uygulamasının Code sekmesini de görür (ikisi de aynı klasöre yazar). Masaüstü uygulamasındaki sıradan sohbetleri görmez; onlar bu klasöre yazılmaz. Bir iş turu bittiğinde haber verir: "Claude bitti!" tabelası (altında oturum başlığı ya da proje), balonda ne kadar sürdüğü ve son cevabın ilk cümlesi. Varsayılan olarak 1 dakikadan kısa süren işler için haber vermez. Panda gizliyken sistem bildirimi gönderir.
 
-  Başka kodlama araçlarının kayıtlarını da yalnızca okuyarak izler: Gemini CLI, Qwen Code, Pi, Factory Droid, Kimi CLI, Copilot CLI, Amp, Codebuff, OpenCode, Kilo CLI, Goose, Cline, Roo Code, Kilo Code, Cursor Agent, Antigravity, Zed, Xum (Mux) ve Kode. Bir kayıt dosyası yazılıp sustuğunda son kaydına bakar; biçimini tanımadığı bir kayıtta "durdu" der, işi sen durdurduysan bir şey söylemez. Bunların kuralları yalnızca Pi'de gerçek kayıtlarla karşılaştırıldı; ötekiler araçların kaynak kodundan ve örnek kayıtlardan yazıldı, gerçek bir oturumla denenmedi.
+  Başka kodlama araçlarının kayıtlarını da yalnızca okuyarak izler: Gemini CLI, Qwen Code, Pi, Factory Droid, Kimi CLI, Copilot CLI, Amp, Codebuff, OpenCode, Kilo CLI, Goose, Cline, Roo Code, Kilo Code, Cursor Agent, Cursor (editörün ajanı), Kimi Code, Antigravity, Zed, Xum (Mux) ve Kode. Bir kayıt dosyası yazılıp sustuğunda son kaydına bakar; biçimini tanımadığı bir kayıtta "durdu" der, işi sen durdurduysan bir şey söylemez. Bunların kuralları yalnızca Pi'de ve Cursor'da gerçek kayıtlarla karşılaştırıldı; ötekiler araçların kaynak kodundan ve örnek kayıtlardan yazıldı, gerçek bir oturumla denenmedi.
+- **Yapay zeka sana soru sorunca ya da plan onayı beklerken.** Ajan seçenekli bir soru sorduğunda ya da planını onaylamanı beklediğinde, 15 saniye içinde cevap vermezsen "?" tabelası kaldırır ("Claude soruyor", "Codex: plan hazır"). Balonda sorunun ya da planın başlığı yazar. İş ne kadar kısa sürmüş olursa olsun haber verir; ayarlardan kapatılabilir. Araca göre neye bakıldığı:
+
+  | Araç | Soru | Plan onayı | Nasıl doğrulandı |
+  |---|---|---|---|
+  | Claude Code (terminal ve masaüstü uygulamasının Code sekmesi) | `AskUserQuestion` | `ExitPlanMode` | Soru gerçek kayıtlarla; plan aynı yolla, adından |
+  | Codex | `request_user_input` (eşzamansız olanı da) | Plan modunda `<proposed_plan>` ile biten tur | Soru gerçek kayıtlarla; plan Codex'in kaynak kodundan |
+  | Cursor (editörün ajanı) | `AskQuestion` | `CreatePlan` | Gerçek kayıtlarla |
+  | Antigravity | `ask_question` | `RequestFeedback` ile yazılan plan, eski sürümlerde `notify_user` | Başkalarının kayıt okuyucularından; Antigravity'yle denenmedi |
+  | Gemini CLI, Qwen Code, Kimi CLI, Kimi Code | soru aracı | plan modundan çıkış aracı | Kaynak kodlarından |
+  | Factory Droid, Copilot CLI, Amp | `AskUser`, `ask_user`, `ask_user_choice` | `ExitSpecMode`, `exit_plan_mode` | Araç adları yayımlanan SDK'lardan; kayıt biçimi doğrulanmadı |
+  | Cline, Roo Code | `followup` | Cline'da `plan_mode_respond` | Kaynak kodlarından (Cline'ın yeni SDK çalışma biçimi hariç) |
+  | OpenCode, Kilo CLI | `question` aracı (SQLite'tan, salt okunur) | Yok | Kaynak kodlarından |
+
+  Pi'nin soru aracı yok. Goose, Cursor'ın komut satırı ajanı ve Codebuff soruyu diske okunabilir biçimde yazmıyor. Bunlarda yalnızca "durdu: işini bitirdi ya da senden bir şey bekliyor" haberi gelir. Windsurf ve Cline'ın yeni SDK çalışma biçimi hiç izlenmiyor. Cursor cevapları kaydetmediği için, hızlı cevaplanan bir sorudan sonra ajan 15 saniyeden uzun düşünürse yine haber gelebilir. Araçların izin isteklerini (bir komutu çalıştırmak için onay) soru saymaz. Cline, Roo Code, Kimi ve Copilot'unkiler eskisi gibi "seni bekliyor" diye gelir.
 - **Sistem sağlığı.** Linux'ta dakikada bir `/proc` ve `/sys` okur, ek program çalıştırmaz. Windows ve macOS'ta genel değerleri işletim sisteminden alır; uygulama listesini (PowerShell / `ps`) yalnızca işlemci ya da bellek sıkışınca çıkarır. Şu durumlarda uyarır:
   - İşlemci birkaç dakika %85'in üstünde kalırsa ya da bir uygulama uzun süre birkaç çekirdeği meşgul ederse. Süreçler uygulama adına göre toplanır.
   - Boş bellek %10'un altına inerse ya da (Linux) takas alanı şişerse.
