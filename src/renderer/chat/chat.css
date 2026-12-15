@@ -13,6 +13,10 @@ body { background: transparent; }
 .model-chip svg { width: 14px; height: 14px; flex: none; }
 .model-chip:hover { border-color: var(--bamboo); }
 .icon-btn.close:hover { background: var(--danger-soft); color: var(--danger); }
+/* macOS: the window's dots come first, before the avatar (theme.css draws them) */
+html.platform-darwin .titlebar { padding-left: 14px; }
+html.platform-darwin .titlebar #closeBtn { order: -2; }
+html.platform-darwin .titlebar #minBtn { order: -1; margin-right: 6px; }
 .icon-btn.on { color: var(--bamboo-2); background: var(--bamboo-soft); }
 
 .model-pop { position: absolute; bottom: 96px; left: 12px; right: 12px; z-index: 20; background: var(--panel); border: 1px solid var(--line-2); border-radius: 16px; box-shadow: var(--shadow); padding: 8px; max-height: 60%; overflow: auto; }

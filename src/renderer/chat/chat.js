@@ -334,6 +334,7 @@ $('#input').addEventListener('keydown', (e) => {
 $('#sendBtn').addEventListener('click', () => send());
 $('#stopBtn').addEventListener('click', () => api.invoke('chat:stop'));
 $('#closeBtn').addEventListener('click', () => api.invoke('win:close'));
+$('#minBtn').addEventListener('click', () => api.invoke('win:minimize'));
 $('#settingsBtn').addEventListener('click', () => api.invoke('open:settings'));
 $('#newBtn').addEventListener('click', async () => { if (busy) return showError('Önce görevin bitmesini bekle ya da durdur.'); await api.invoke('chat:new'); });
 $('#pinBtn').addEventListener('click', () => api.invoke('chat:pin', !S.pet.chatPinned));

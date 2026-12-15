@@ -120,3 +120,18 @@ html.platform-win32 body:has(> .window-shell) { background: var(--bg); }
 html.platform-win32 .window-shell { inset: 0; border-radius: 0; box-shadow: none; border: none; }
 .titlebar { -webkit-app-region: drag; user-select: none; }
 .titlebar button, .titlebar input, .titlebar .no-drag, .titlebar [data-control] { -webkit-app-region: no-drag; }
+/* macOS: close and minimise sit on the left as red and yellow dots, close first, as in the
+   system's own windows; their symbols show while the pointer is over them. chat.css and
+   settings.css put them in place. .mac-only is a control only Mac gets (chat's minimise). */
+.mac-only { display: none; }
+html.platform-darwin .mac-only { display: inline-grid; }
+html.platform-darwin .titlebar .win-ctl {
+  width: 14px; height: 14px; padding: 0; border-radius: 50%; border: .5px solid rgba(0, 0, 0, .18);
+  color: rgba(0, 0, 0, .6); transition: none;
+}
+html.platform-darwin .titlebar .win-ctl svg { width: 9px; height: 9px; opacity: 0; }
+html.platform-darwin .titlebar .win-ctl path { stroke-width: 3.4; }
+html.platform-darwin .titlebar:has(.win-ctl:hover) .win-ctl svg { opacity: 1; }
+html.platform-darwin .titlebar .win-ctl:active { transform: none; filter: brightness(.85); }
+html.platform-darwin .titlebar #closeBtn { background: #ff5f57; }
+html.platform-darwin .titlebar #minBtn { background: #febc2e; }

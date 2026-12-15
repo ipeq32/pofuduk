@@ -582,6 +582,15 @@ function smokeCheck() {
     win.openSettings(); win.openChat({ focus: false });
     const settingsPage = await page(() => win.settingsWin, '#page .card');
     const chatPage = await page(() => win.chat, '#chips .chip');
+    // where the window's own buttons are: on macOS on the left, close first, clear of the avatar
+    // (chat) or above the sidebar's brand (settings); elsewhere close stays at the right end
+    const controls = (w) => w?.webContents.executeJavaScript(`(() => { const r = s => { const e = document.querySelector(s); if (!e) return null;
+      const b = e.getBoundingClientRect(); return b.width ? { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom) } : null; };
+      return { w: innerWidth, close: r('#closeBtn'), min: r('#minBtn'), anchor: r('.titlebar .avatar') || r('.brand') }; })()`).catch(() => null);
+    const ctl = { settings: await controls(win.settingsWin), chat: await controls(win.chat) };
+    const placed = (c) => !!c?.close && (process.platform === 'darwin'
+      ? !!c.min && !!c.anchor && c.close.l < c.min.l && c.min.r < 90 && (c.min.r <= c.anchor.l || c.min.b <= c.anchor.t)
+      : c.close.r > c.w - 90);
     const sh = await require('./agent/tools').runShell('echo pofuduk-ok', require('os').homedir(), 30);
     const top = await awareness.system.top();
     const checks = {
@@ -595,8 +604,9 @@ function smokeCheck() {
       // opaque windows whose page fills them (a shared rule once painted the panda's window too)
       transparent: pet.bg.every(c => c === 'rgba(0, 0, 0, 0)'),
       opaque: !PLATFORM.IS_WIN || [settingsPage?.bg, chatPage?.bg].every(c => c && c !== 'rgba(0, 0, 0, 0)'),
+      controls: placed(ctl.settings) && placed(ctl.chat),
     };
-    finish(Object.values(checks).every(Boolean), { checks, pet, frames: { settings: settingsPage?.bg, chat: chatPage?.bg }, shell: { code: sh.code, out: sh.stdout.trim().slice(0, 60), err: sh.stderr.trim().slice(0, 200) }, top: top.split('\n').slice(0, 4), misses: protocolMod.misses });
+    finish(Object.values(checks).every(Boolean), { checks, pet, frames: { settings: settingsPage?.bg, chat: chatPage?.bg }, controls: ctl, shell: { code: sh.code, out: sh.stdout.trim().slice(0, 60), err: sh.stderr.trim().slice(0, 200) }, top: top.split('\n').slice(0, 4), misses: protocolMod.misses });
   })().catch(e => finish(false, { reason: e.message }));
 }
 
