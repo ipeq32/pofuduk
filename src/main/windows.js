@@ -90,6 +90,10 @@ class Windows {
       backgroundColor: '#00000000', title: s.general.name,
       ...(IS_WIN ? { type: 'toolbar' } : {}),          // not in Alt+Tab
       ...(IS_MAC ? { acceptFirstMouse: true } : {}),   // a click on the panda works without activating the app first
+      // macOS keeps a window's top edge below the menu bar unless this is on (a frameless window then
+      // goes where it is put: Electron's constrainFrameRect). The window has room above the panda for
+      // its sign, so the panda stopped well below the top of the screen when dragged up.
+      ...(IS_MAC ? { enableLargerThanScreen: true } : {}),
       webPreferences: secureWebPrefs({ backgroundThrottling: false }),
     });
     lockDown(this.pet);

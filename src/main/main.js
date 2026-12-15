@@ -579,6 +579,9 @@ function smokeCheck() {
       return r && r.frames >= 3 && r.webgl ? r : null;
     }, 45000);
     if (!pet) return finish(false, { reason: 'the pet did not draw', misses: protocolMod.misses });
+    // the panda can be put at the top of the screen: macOS once kept its window below the menu bar
+    const d = screen.getPrimaryDisplay(); win.setPetPos(d.workArea.x + 200, d.bounds.y - 40);
+    const reach = { y: win.pet.getPosition()[1], workTop: d.workArea.y };
     win.openSettings(); win.openChat({ focus: false });
     const settingsPage = await page(() => win.settingsWin, '#page .card');
     const chatPage = await page(() => win.chat, '#chips .chip');
@@ -605,8 +608,9 @@ function smokeCheck() {
       transparent: pet.bg.every(c => c === 'rgba(0, 0, 0, 0)'),
       opaque: !PLATFORM.IS_WIN || [settingsPage?.bg, chatPage?.bg].every(c => c && c !== 'rgba(0, 0, 0, 0)'),
       controls: placed(ctl.settings) && placed(ctl.chat),
+      top: reach.y < reach.workTop,
     };
-    finish(Object.values(checks).every(Boolean), { checks, pet, frames: { settings: settingsPage?.bg, chat: chatPage?.bg }, controls: ctl, shell: { code: sh.code, out: sh.stdout.trim().slice(0, 60), err: sh.stderr.trim().slice(0, 200) }, top: top.split('\n').slice(0, 4), misses: protocolMod.misses });
+    finish(Object.values(checks).every(Boolean), { checks, pet, reach, frames: { settings: settingsPage?.bg, chat: chatPage?.bg }, controls: ctl, shell: { code: sh.code, out: sh.stdout.trim().slice(0, 60), err: sh.stderr.trim().slice(0, 200) }, top: top.split('\n').slice(0, 4), misses: protocolMod.misses });
   })().catch(e => finish(false, { reason: e.message }));
 }
 
