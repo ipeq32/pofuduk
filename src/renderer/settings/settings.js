@@ -161,7 +161,7 @@ const PAGES = {
       ),
       card('Dene', null,
         h('div', { class: 'try' }, h('div', { class: 'try-h' }, 'Hareketler'),
-          h('div', { class: 'buttons' }, act('dance', 'Dans 💃'), act('wave', 'El salla 👋'), act('jump', 'Zıpla'), act('eat', 'Bambu ye 🎋'), act('spin', 'Dön'), act('celebrate', 'Kutla 🎉'), act('sleep', 'Uyu 💤'), act('wake', 'Uyan'))),
+          h('div', { class: 'buttons' }, act('dance', 'Dans 💃'), act('wave', 'El salla 👋'), act('jump', 'Zıpla'), act('eat', 'Bambu ye 🎋'), act('tea', 'Bambu çayı 🍵'), act('spin', 'Dön'), act('celebrate', 'Kutla 🎉'), act('sleep', 'Uyu 💤'), act('wake', 'Uyan'))),
         h('div', { class: 'try' }, h('div', { class: 'try-h' }, 'Ziyaretçiler'),
           h('div', { class: 'buttons' }, act('visit:bird', 'Kuş 🐦'), act('visit:butterfly', 'Kelebek 🦋'), act('visit:snow', 'Kar ❄️')))),
       // the playable ones on their own: they wait for clicks on the panda, the ones above just run

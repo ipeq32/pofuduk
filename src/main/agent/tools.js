@@ -360,8 +360,8 @@ const TOOLS = [
   },
   {
     name: 'panda_action', risk: 'internal',
-    description: 'Pandanın (senin) ekranda bir hareket yapmasını sağlar: wave (el salla), dance (dans), jump (zıpla), spin (dön), sleep (uyu), wake (uyan), eat (bambu ye), walk (yürüyüşe çık), celebrate (kutla), think (düşün), sit (bir pencerenin ya da alttaki panelin kenarına oturup ayak salla; yakınında yoksa bir pencerenin üstüne zıplar).',
-    schema: S({ action: { type: 'string', enum: ['wave', 'dance', 'jump', 'spin', 'sleep', 'wake', 'eat', 'walk', 'celebrate', 'think', 'sit'] } }, ['action']),
+    description: 'Pandanın (senin) ekranda bir hareket yapmasını sağlar: wave (el salla), dance (dans), jump (zıpla), spin (dön), sleep (uyu), wake (uyan), eat (bambu ye), tea (bambu çayı iç), walk (yürüyüşe çık), celebrate (kutla), think (düşün), sit (bir pencerenin ya da alttaki panelin kenarına oturup ayak salla; yakınında yoksa bir pencerenin üstüne zıplar).',
+    schema: S({ action: { type: 'string', enum: ['wave', 'dance', 'jump', 'spin', 'sleep', 'wake', 'eat', 'tea', 'walk', 'celebrate', 'think', 'sit'] } }, ['action']),
     describe: (i) => ({ title: 'Panda hareketi', code: i.action }),
     async run(i, ctx) { ctx.pandaAction(i.action); return { text: `Yapıldı: ${i.action}` }; },
   },

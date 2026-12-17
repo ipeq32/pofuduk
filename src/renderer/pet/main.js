@@ -95,7 +95,7 @@ const st = {
   catch: null,               // reaching for a bird: { bird, ok, done, held }
   look: { y: 0, z: 0, x: 0 },
 };
-const W = { walk: 0, hold: 0, sleep: 0, work: 0, sign: 0, wave: 0, dance: 0, eat: 0, think: 0, stretch: 0, dizzy: 0, happy: 0, sad: 0, ledge: 0,
+const W = { walk: 0, hold: 0, sleep: 0, work: 0, sign: 0, wave: 0, dance: 0, eat: 0, tea: 0, think: 0, stretch: 0, dizzy: 0, happy: 0, sad: 0, ledge: 0,
   squish: 0, belly: 0, tickle: 0, five: 0, hang: 0, reach: 0, cradle: 0, peek: 0, snow: 0, sneeze: 0 };
 const hop = { y: 0, v: 0 };
 let squash = 0, spinAngle = 0, spinVel = 0;
@@ -134,6 +134,7 @@ function startAction(name, dur) {
   if (name === 'jump') { hopUp(2.4); sounds.play('whoosh'); }
   if (name === 'dance') { musicNotes(dur); }
   if (name === 'eat') st.eat = { bites: 0, lfT: 1, lf: 1, said: false, nextCrumb: 0, R: null, L: null };
+  if (name === 'tea') st.tea = { sips: 0, level: 1, levelT: 1, blown: 0, said: false, nextSteam: 0, grow: 0, tilt: 0, pos: null, R: null, L: null };
 }
 
 function doAction(name) {
@@ -144,6 +145,7 @@ function doAction(name) {
     case 'jump': startAction('jump', 900); break;
     case 'spin': startAction('spin', 1300); break;
     case 'eat': startAction('eat', EAT.dur); break;
+    case 'tea': startAction('tea', TEA.dur); break;
     case 'think': startAction('think', 2800); say('Hmm…', 2200); break;
     case 'stretch': startAction('stretch', 1800); break;
     case 'celebrate': celebrate({ kind: 'done', text: 'Yaşasın!', title: '', sound: true, hold: 6000 }); break;   // a cheer, not a notice: puts the sign down by itself
@@ -638,6 +640,7 @@ function animate(dt) {
     wave: !st.hang && (act === 'wave' || (signOn && st.sign.kind !== 'error' && (ms - st.sign.since < 3500 || hop.y > 0.02))) ? 1 : 0,
     dance: act === 'dance' ? 1 : 0,
     eat: act === 'eat' ? 1 : 0,
+    tea: act === 'tea' ? 1 : 0,
     think: act === 'think' || (st.status === 'waiting' && !signOn) ? 1 : 0,
     stretch: act === 'stretch' ? 1 : 0,
     dizzy: ms < st.dizzyUntil ? 1 : 0,
@@ -676,7 +679,7 @@ function animate(dt) {
   if (ms > st.nextBlink) { st.blinkUntil = ms + 130; st.nextBlink = ms + rand(2200, 5500) * (Math.random() < 0.15 ? 0.1 : 1); }
   if (ms > st.nextLook) { st.look = Math.random() < 0.35 ? { y: 0, z: 0, x: 0 } : { y: rand(-0.4, 0.4), z: rand(-0.14, 0.14), x: rand(-0.08, 0.1) }; st.nextLook = ms + rand(2500, 7000); }
   const look = { y: 0, z: 0, x: 0 };
-  for (const k of ['y', 'z', 'x']) { lookCur[k] = damp(lookCur[k], st.look[k] * (1 - W.sleep) * (1 - W.work * 0.7), 4, dt); look[k] = lookCur[k]; }
+  for (const k of ['y', 'z', 'x']) { lookCur[k] = damp(lookCur[k], st.look[k] * (1 - W.sleep) * (1 - W.work * 0.7) * (1 - W.tea * 0.85), 4, dt); look[k] = lookCur[k]; }
 
   // ---- compose
   const breathF = W.sleep > 0.5 ? 0.28 : 0.45, breathA = 0.012 + 0.012 * W.sleep;
@@ -752,6 +755,16 @@ function animate(dt) {
     p.headRx += W.eat * (0.3 * ep.c + (chewing ? 0.035 * chewOsc : 0) - (ep.phase === 'finish' ? 0.06 : 0));
     p.headRz += W.eat * (chewing ? 0.04 * Math.sin(t * TAU * 1.1) : 0);
     p.bodyRx += W.eat * 0.05 * ep.c;
+  }
+
+  // bamboo tea: lean over the cup to blow on it, lean in to each sip (the arms are too short to
+  // bring it up to the mouth), lift the head for the "ahh"
+  const teaEl = act === 'tea' && st.tea ? ms - st.action.start : -1;
+  const tp = teaEl >= 0 ? teaPlan(teaEl) : null;
+  if (tp) {
+    p.headRx += W.tea * (0.12 * tp.blow + TEA_POSE.lean * tp.c - 0.12 * tp.ahh);
+    p.bodyRx += W.tea * (0.03 * tp.blow + TEA_POSE.body * tp.c);
+    p.headRz += W.tea * 0.05 * tp.c;
   }
 
   // think: paw on chin, head tilt
@@ -854,6 +867,32 @@ function animate(dt) {
     }
     if (st.eat?.R) { mixPose(R, st.eat.R, W.eat); mixPose(L, st.eat.L, W.eat); }
   }
+  if (W.tea > 0.01 && (N.Mouth_Open || N.Mouth_Smile)) {
+    const e = st.tea;
+    if (tp && e) {
+      // the cup's place follows the mouth: held below it, raised to the lips for a sip; both paws
+      // reach for its sides (they point at them, see aimArm)
+      N.Panda.updateMatrixWorld(true);
+      (N.Mouth_Open || N.Mouth_Smile).getWorldPosition(_m);
+      if (tp.sip > e.sips) { e.sips = tp.sip; e.levelT = 1 - e.sips * 0.32; sounds.play('sip'); }
+      if (tp.blowN > e.blown) { e.blown = tp.blowN; sounds.play('blow'); }
+      e.level = damp(e.level, e.levelT, 4, dt);
+      e.grow = tp.grow;
+      _tr.copy(_m).add(TEA_POSE.hold); _tr.y += 0.03 * tp.blow;
+      _gp.copy(_m).add(TEA_POSE.low);
+      if (tp.phase === 'reach') _tp.copy(_gp).lerp(_tr, tp.k);
+      else _tp.copy(_tr).lerp(_ik.copy(_m).add(TEA_POSE.sip), tp.c);
+      if (tp.phase === 'finish') _tp.lerp(_gp, 1 - tp.grow);           // put away at the end
+      e.pos = _tp.clone(); e.tilt = TEA_POSE.tiltHold + (TEA_POSE.tiltSip - TEA_POSE.tiltHold) * tp.c;
+      e.R = aimArm(N.Arm_R, _ik.copy(_tp).add(_gp.set(-CUP.rt * 0.9, -0.015, -0.02)));
+      e.L = aimArm(N.Arm_L, _ik.copy(_tp).add(_gp.set(CUP.rt * 0.9, -0.015, -0.02)));
+      if (tp.phase === 'finish' && !e.said && tp.k > 0.1) {
+        e.said = true; heart(); setTimeout(heart, 250); sounds.play('sigh');
+        say(pick(['Mis gibi! 🍵', 'Bambu çayı gibisi yok 🎋', 'Oh, içim ısındı ☺️', 'Tam kıvamında, mmm!']), 2400);
+      }
+    }
+    if (e?.R) { mixPose(R, e.R, W.tea); mixPose(L, e.L, W.tea); }
+  }
   if (W.belly > 0.01) {                                              // paws on the giggling belly
     const y0 = N.Panda.position.y + 0.2, pat = 0.02 * Math.sin(t * TAU * 3.2);
     mixPose(R, aimArm(N.Arm_R, _ik.set(-0.07, y0 + pat, 0.33)), W.belly); mixPose(L, aimArm(N.Arm_L, _ik.set(0.07, y0 - pat, 0.33)), W.belly);
@@ -908,20 +947,21 @@ function animate(dt) {
 
   // ---- face
   const dizzy = W.dizzy > 0.5, sleeping = W.sleep > 0.5;
-  const happyEyes = W.happy > 0.5 || W.squish > 0.5 || W.belly > 0.5 || W.tickle > 0.5 || W.five > 0.5 || W.cradle > 0.5 || (signOn && st.sign.kind === 'done' && ms - st.sign.since < 2500) || W.dance > 0.5 || (W.eat > 0.5 && (chewing || ep?.phase === 'finish'));
+  const happyEyes = W.happy > 0.5 || W.squish > 0.5 || W.belly > 0.5 || W.tickle > 0.5 || W.five > 0.5 || W.cradle > 0.5 || (signOn && st.sign.kind === 'done' && ms - st.sign.since < 2500) || W.dance > 0.5 || (W.eat > 0.5 && (chewing || ep?.phase === 'finish')) || (W.tea > 0.5 && tp?.phase === 'finish');
   const strain = W.hang > 0.5 && (pullK > 0 || Math.sin(t * TAU * 0.45) > 0.3);
-  const closed = !dizzy && (sleeping || ms < st.blinkUntil || W.sad > 0.5 || ms < st.yawnUntil - 400 || strain || W.peek > 0.5 || (W.sneeze > 0.5 && snzK > 0.25 && snzK < 0.7) || (W.snow > 0.5 && shiver));
+  const closed = !dizzy && (sleeping || ms < st.blinkUntil || W.sad > 0.5 || ms < st.yawnUntil - 400 || strain || W.peek > 0.5 || (W.sneeze > 0.5 && snzK > 0.25 && snzK < 0.7) || (W.snow > 0.5 && shiver) || (W.tea > 0.5 && tp?.phase === 'sip'));
   setVis('Eyes_Dizzy', dizzy);
   setVis('Eyes_Closed', closed);
   setVis('Eyes_Happy', !dizzy && !closed && happyEyes);
   setVis('Eyes_Open', !dizzy && !closed && !happyEyes);
   const talking = ms < st.talkUntil && Math.sin(t * TAU * 6) > -0.1;
-  const mouthOpen = talking || ms < st.yawnUntil || W.hold > 0.5 || (W.eat > 0.5 && ep && ((ep.phase === 'approach' && ep.c > 0.35 && ep.c < 0.97) || (chewing && chewOsc > 0.1))) || (W.happy > 0.5 && ms < st.happyUntil) || W.dance > 0.5 || W.belly > 0.5 || W.tickle > 0.5 || (st.squeezing && W.squish > 0.5) || W.hang > 0.5 || (W.snow > 0.5 && !shiver) || (W.sneeze > 0.5 && snzK > 0.4 && snzK < 0.6) || (W.reach > 0.5 && hop.y > 0.05);
+  const mouthOpen = talking || ms < st.yawnUntil || W.hold > 0.5 || (W.eat > 0.5 && ep && ((ep.phase === 'approach' && ep.c > 0.35 && ep.c < 0.97) || (chewing && chewOsc > 0.1))) || (W.happy > 0.5 && ms < st.happyUntil) || W.dance > 0.5 || W.belly > 0.5 || W.tickle > 0.5 || (st.squeezing && W.squish > 0.5) || W.hang > 0.5 || (W.snow > 0.5 && !shiver) || (W.sneeze > 0.5 && snzK > 0.4 && snzK < 0.6) || (W.reach > 0.5 && hop.y > 0.05) || (W.tea > 0.5 && !!tp && (tp.puff || tp.ahh > 0.3));
   setVis('Mouth_Open', mouthOpen); setVis('Mouth_Smile', !mouthOpen);
-  if (N.Mouth_Open && mouthOpen) { const k = ms < st.yawnUntil ? 1.6 : talking ? 0.7 + 0.4 * Math.abs(Math.sin(t * TAU * 6)) : 1; N.Mouth_Open.scale.set(st.squeezing ? 0.6 : 1, W.eat > 0.5 && chewing ? 0.55 : W.eat > 0.5 && ep ? 1.15 : st.squeezing ? 0.7 : W.tickle > 0.5 ? 1 + 0.25 * Math.abs(kick) : k, 1); }
+  const teaMouth = W.tea > 0.5 && tp && !talking ? (tp.puff ? [0.45, 0.5] : tp.ahh > 0.3 ? [0.85, 0.75] : null) : null;   // "o" to blow, then "ahh"
+  if (N.Mouth_Open && mouthOpen) { const k = ms < st.yawnUntil ? 1.6 : talking ? 0.7 + 0.4 * Math.abs(Math.sin(t * TAU * 6)) : 1; if (teaMouth) N.Mouth_Open.scale.set(teaMouth[0], teaMouth[1], 1); else N.Mouth_Open.scale.set(st.squeezing ? 0.6 : 1, W.eat > 0.5 && chewing ? 0.55 : W.eat > 0.5 && ep ? 1.15 : st.squeezing ? 0.7 : W.tickle > 0.5 ? 1 + 0.25 * Math.abs(kick) : k, 1); }
   const blushOn = S?.appearance?.blush !== false;
   setVis('Blush_L', blushOn); setVis('Blush_R', blushOn);
-  if (blushOn && N.Blush_L) { const b = 1 + 0.25 * W.happy + 0.55 * W.squish + 0.2 * (W.belly + W.tickle) + (chewing ? 0.18 + 0.08 * Math.abs(chewOsc) : 0); N.Blush_L.scale.setScalar(b); N.Blush_R.scale.setScalar(b); }
+  if (blushOn && N.Blush_L) { const b = 1 + 0.25 * W.happy + 0.55 * W.squish + 0.2 * (W.belly + W.tickle) + (chewing ? 0.18 + 0.08 * Math.abs(chewOsc) : 0) + (tp && tp.phase !== 'reach' ? 0.2 * W.tea : 0); N.Blush_L.scale.setScalar(b); N.Blush_R.scale.setScalar(b); }
   setVis('NightCap', W.sleep > 0.35 && (!wardrobe || wardrobe.headClear()));
 
   // ---- props follow the paws
@@ -957,6 +997,27 @@ function animate(dt) {
     N.Bamboo.quaternion.setFromUnitVectors(_up, EAT_AXIS);
     const sc = bambooScale * bam.grow;
     N.Bamboo.scale.set(sc * 1.55, sc * bam.lf, sc * 1.55); // a bit chunkier than the model so it reads at this size
+  }
+  const tea = st.tea;
+  if (teaCup) {
+    const on = W.tea > 0.3 && !!tea?.pos && tea.grow > 0.03;
+    if (teaCup.visible !== on) { teaCup.visible = on; needShape = true; }
+    if (on) {
+      _w.copy(tea.pos); teaCup.parent.worldToLocal(_w); teaCup.position.copy(_w);
+      teaCup.rotation.set(tea.tilt, 0, 0);
+      teaCup.scale.setScalar(tea.grow);
+      // the tea goes down with each sip; the cup narrows toward its foot
+      const y = (-0.5 + 0.1 + 0.78 * tea.level) * CUP.h;
+      teaLiquid.visible = tea.level > 0.04;
+      teaLiquid.position.y = y; teaLiquid.scale.setScalar(cupRadius(y) / CUP.rt);
+      // steam from the rim, blown aside while the panda blows, none while the cup is at the lips
+      if (tp && tp.c < 0.4 && tp.grow > 0.6 && ms > tea.nextSteam) {
+        tea.nextSteam = ms + (tp.puff ? 170 : rand(320, 480));
+        teaCup.updateMatrixWorld(true);
+        teaCup.localToWorld(_sv.set(rand(-0.4, 0.4) * CUP.rt, CUP.h / 2, 0));
+        const px = worldToPx(_sv); steam(px.x, px.y, tp.puff);
+      }
+    }
   }
   if (shadow) {
     const air = p.lift + (st.held ? 0.4 : 0);
@@ -1014,6 +1075,78 @@ function eatPlan(el) {
   return { phase: 'chew', c: 0, bite: i + 1 };
 }
 let bambooTop = 0.46, bambooScale = 0.56;
+
+// Bamboo tea: the cup comes up into both paws, the panda blows on it twice, takes a few sips
+// leaning in to it (eyes closed, the tea goes down), then an "ahh" and the cup is put away.
+// Times in ms since the action started.
+const TEA = { reach: 700, blow: 1500, cycle: 1900, sips: 2, approach: 550, sip: 750, back: 450, finish: 1800 };
+TEA.dur = TEA.reach + TEA.blow + TEA.cycle * TEA.sips + TEA.finish;
+function teaPlan(el) {
+  const out = { phase: 'hold', k: 1, c: 0, blow: 0, puff: false, blowN: 0, ahh: 0, sip: 0, grow: 1 };
+  if (el < TEA.reach) return { ...out, phase: 'reach', k: smooth01(el / TEA.reach), grow: smooth01(el / (TEA.reach * 0.6)) };
+  let e = el - TEA.reach;
+  if (e < TEA.blow) {
+    const k = e / TEA.blow, puff = (k > 0.12 && k < 0.42) || (k > 0.55 && k < 0.85);
+    return { ...out, phase: 'blow', blow: Math.sin(Math.PI * k), puff, blowN: k > 0.55 ? 2 : k > 0.12 ? 1 : 0 };
+  }
+  e -= TEA.blow;
+  const blowN = 2, i = Math.floor(e / TEA.cycle);
+  if (i >= TEA.sips) {
+    const f = e - TEA.sips * TEA.cycle;
+    return { ...out, phase: 'finish', k: f / TEA.finish, blowN, sip: TEA.sips, ahh: f < 800 ? Math.sin(Math.PI * f / 800) : 0, grow: 1 - smooth01((f - (TEA.finish - 450)) / 450) };
+  }
+  const u = e - i * TEA.cycle;
+  if (u < TEA.approach) return { ...out, phase: 'approach', c: smooth01(u / TEA.approach), blowN, sip: i };
+  if (u < TEA.approach + TEA.sip) return { ...out, phase: 'sip', c: 1, blowN, sip: i + 1 };
+  if (u < TEA.approach + TEA.sip + TEA.back) return { ...out, phase: 'back', c: 1 - smooth01((u - TEA.approach - TEA.sip) / TEA.back), blowN, sip: i + 1 };
+  return { ...out, blowN, sip: i + 1 };
+}
+// where the cup's centre goes, from the mouth: held in front of the chest, raised to the lips
+// (the head and body lean in to meet it), and where it comes from; tilt: toward the camera while
+// held so the tea shows, toward the face to sip
+const TEA_POSE = { hold: new THREE.Vector3(0, -0.185, 0.065), sip: new THREE.Vector3(0, -0.035, 0.09), low: new THREE.Vector3(0, -0.3, 0.1),
+  tiltHold: 0.3, tiltSip: -0.5, lean: 0.2, body: 0.06 };
+// A cream cup with a bamboo-green band and a bamboo sprig on its front, green tea inside, the handle
+// on the panda's right. Sizes in world units (the head is about 0.5 wide).
+const CUP = { h: 0.13, rt: 0.066, rb: 0.054 };
+const cupRadius = (y) => CUP.rb + (CUP.rt - CUP.rb) * (y / CUP.h + 0.5);
+let teaCup = null, teaLiquid = null;
+function makeTeaCup() {
+  const parent = N.Props || root;
+  if (teaCup || !parent) return;
+  const g = new THREE.Group(); g.name = 'TeaCup'; g.visible = false;
+  const toon = (color, extra = {}) => new THREE.MeshToonMaterial({ color, ...extra });
+  const add = (geo, mat, name, pos, rot = [0, 0, 0], scale = [1, 1, 1], outline = false) => {
+    const m = new THREE.Mesh(geo, mat); m.name = name; m.position.set(...pos); m.rotation.set(...rot); m.scale.set(...scale); g.add(m);
+    if (outline && outlineMat) { const hull = new THREE.Mesh(geo, outlineMat); hull.name = `${name}__outline`; hull.userData.isOutline = true; hull.raycast = () => {}; m.add(hull); }
+    return m;
+  };
+  const cream = toon(0xfff3e0, { side: THREE.DoubleSide }), green = toon(0x79c27c), leaf = toon(0x8fd694);
+  add(new THREE.CylinderGeometry(CUP.rt, CUP.rb, CUP.h, 32, 1, true), cream, 'TeaCup_Wall', [0, 0, 0], undefined, undefined, true);
+  add(new THREE.CircleGeometry(CUP.rb, 32), cream, 'TeaCup_Foot', [0, -CUP.h / 2, 0], [Math.PI / 2, 0, 0]);
+  add(new THREE.TorusGeometry(CUP.rt, 0.006, 8, 40), cream, 'TeaCup_Rim', [0, CUP.h / 2, 0], [Math.PI / 2, 0, 0]);
+  const by0 = -0.36 * CUP.h, by1 = -0.18 * CUP.h;
+  add(new THREE.CylinderGeometry(cupRadius(by1) + 0.0015, cupRadius(by0) + 0.0015, by1 - by0, 32, 1, true), green, 'TeaCup_Band', [0, (by0 + by1) / 2, 0]);
+  // the sprig: a short stalk with a node, two leaves off it to the same side
+  const sy = 0.08 * CUP.h, sz = cupRadius(sy) + 0.001;
+  add(new THREE.CylinderGeometry(0.0045, 0.0045, 0.05, 8), green, 'TeaCup_Stalk', [-0.008, sy, sz], [0.17, 0, 0]);
+  add(new THREE.TorusGeometry(0.0048, 0.0018, 6, 12), toon(0x559d59), 'TeaCup_Node', [-0.008, sy, sz], [Math.PI / 2, 0, 0]);
+  for (const [y, a] of [[0.016, -0.95], [-0.004, -1.25]]) {
+    add(new THREE.SphereGeometry(0.02, 12, 8), leaf, 'TeaCup_Leaf', [0.006 + 0.006 * -a, sy + y, cupRadius(sy + y) + 0.002], [0, 0, a], [0.38, 1.1, 0.2]);
+  }
+  // the handle: an open ring in the cup's plane, its gap toward the cup
+  add(new THREE.TorusGeometry(0.03, 0.0085, 8, 20, Math.PI * 1.25), cream, 'TeaCup_Handle', [-(CUP.rt + CUP.rb) / 2 - 0.022, -0.004, 0], [0, 0, Math.PI * 0.375], undefined, true);
+  teaLiquid = add(new THREE.CircleGeometry(CUP.rt - 0.006, 32), new THREE.MeshBasicMaterial({ color: 0xb4d37a }), 'TeaCup_Tea', [0, 0, 0], [-Math.PI / 2, 0, 0]);
+  parent.add(g);
+  g.traverse(o => { if (o.isMesh) o.geometry.computeBoundingBox(); });
+  teaCup = g; shapeMeshes = null;
+}
+// a wisp of steam rising from (x, y) px, or blown aside
+function steam(x, y, blown) {
+  const side = pick([-1, 1]), dx = blown ? side * rand(22, 34) : rand(-5, 5), sway = rand(-7, 7);
+  particle('steam', '~', [{ x: x - 7, y: y - 16, s: 0.55, o: 0, r: 90 }, { x: x - 7 + dx * 0.45 + sway, y: y - (blown ? 22 : 34), s: 0.9, o: 0.9, r: 80 + side * 10, offset: 0.3 },
+    { x: x - 7 + dx - sway, y: y - (blown ? 30 : 64), s: 1.35, o: 0, r: 100 }], blown ? 650 : 1500);
+}
 const EAT_AXIS = new THREE.Vector3(-0.3, 1, -0.22).normalize(); // grip -> mouth: up, to the panda's right, back
 const _m = new THREE.Vector3(), _tp = new THREE.Vector3(), _tr = new THREE.Vector3(), _gp = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 const earSpring = { x: 0, v: 0 };
@@ -1116,7 +1249,7 @@ function lifeTick() {
   if (b.wander && ms > st.nextWander) { st.nextWander = ms + rand(30000, 80000) * k; requestWalk(false); return; }
   if (ms > st.nextIdle) {
     st.nextIdle = ms + rand(25000, 60000) * k;
-    const options = ['wave', 'eat', 'stretch', 'ears', 'look', 'hop'];
+    const options = ['wave', 'eat', 'tea', 'stretch', 'ears', 'look', 'hop'];
     if (VP.ledge) options.push('ledge', 'ledge');
     if (VP.seat !== 'window' && ms > st.nextVisit && S?.behavior?.windowSeats !== false && S?.behavior?.windowVisits !== false) options.push('visit');
     if (S?.behavior?.activity === 'playful') options.push('dance', 'spin', 'jump');
@@ -1812,6 +1945,7 @@ async function start() {
   }
   calibrate();
   addSignPole();
+  makeTeaCup();
   signTex = new SignTexture(N.Sign_FaceMesh);
   await document.fonts.load('900 40px Nunito').catch(() => {});
   wardrobe = new Wardrobe({ nodes: N, scene, outlineMat });

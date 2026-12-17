@@ -264,6 +264,7 @@ function petMenu() {
       { label: 'El salla', icon: 'wave', click: () => pandaAction('wave') },
       { label: 'Zıpla', icon: 'jump', click: () => pandaAction('jump') },
       { label: 'Bambu ye', icon: 'bamboo', click: () => pandaAction('eat') },
+      { label: 'Bambu çayı iç', icon: 'tea', click: () => pandaAction('tea') },
       { label: 'Kendi etrafında dön', icon: 'spin', click: () => pandaAction('spin') },
       { label: 'Yürüyüşe çık', icon: 'walk', click: () => pandaAction('walk') },
       { label: 'Bir kenara otur', icon: 'sit', click: () => pandaAction('sit') },
