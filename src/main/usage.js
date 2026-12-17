@@ -4,8 +4,8 @@
 // While the switch is on, Pofuduk sends one small POST a day to the site's Worker
 // (pofuduk-site: src/worker/index.js): {"app":"pofuduk","id","v","os","arch"}. id is a random
 // UUID made on the first send and kept in the settings; nothing else goes with it: no name, no
-// settings, no messages. The Worker keeps one row per install and UTC day and does not store the
-// IP address. The first ping goes five minutes after start (a short run sends nothing), then the
+// settings, no messages. The Worker keeps one row per install and UTC day and does not write the
+// IP address to its database. The first ping goes five minutes after start (a short run sends nothing), then the
 // day is looked at every hour. Turned off: nothing is sent and the timers stop.
 // Nothing is sent from a checkout, with --smoke (main.js), under CI (the workflows start
 // installed copies in their tests) or from the Microsoft Store build, which Partner Center

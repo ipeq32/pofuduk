@@ -443,7 +443,7 @@ function updatesCard() {
 function usageCard() {
   if (STATE.update?.kind === 'store') return card('İsimsiz kullanım sayımı', null, row('Gönderilmez', 'Microsoft Store sürümü bu sayımı yapmaz; kurulumları Microsoft sayar.'));
   return card('İsimsiz kullanım sayımı', null,
-    row('Kullanım sayımına katıl', 'Pofuduk’u kaç kişinin kullandığını görebilmemiz için günde bir kez pofuduk.kshup.com’a rastgele bir kurulum numarası, sürüm numarası, işletim sistemi ve işlemci türünü gönderir. Adın, ayarların ve mesajların gönderilmez; IP adresin kaydedilmez.', toggle('usage.count')));
+    row('Kullanım sayımına katıl', 'Pofuduk’u kaç kişinin kullandığını görebilmemiz için günde bir kez pofuduk.kshup.com’a rastgele bir kurulum numarası, sürüm numarası, işletim sistemi ve işlemci türünü gönderir. Adın, ayarların ve mesajların gönderilmez; IP adresin veritabanına yazılmaz.', toggle('usage.count')));
 }
 
 api.on('update:state', (u) => { if (!STATE) return; STATE.update = u; if (tab === 'about' && !busyWithControl()) render(); });
