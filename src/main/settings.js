@@ -32,6 +32,9 @@ const DEFAULTS = {
   // new versions from GitHub (src/main/updater.js): check: look for them; announced: the last
   // version the panda told about
   updates: { check: true, announced: '' },
+  // the anonymous usage count (src/main/usage.js): count: send it; id: the random install id,
+  // made on the first send; day: the UTC day of the last ping that went through
+  usage: { count: true, id: '', day: '' },
   appearance: {
     // one item per place: head (cap | crown | headphones | flower | bow | leaf), face (glasses |
     // sunglasses), neck (scarf | bowtie); 'none' leaves it empty. The cap and the scarf carry the

@@ -410,9 +410,9 @@ const PAGES = {
     return [h('div', { class: 'card about' },
       h('div', { class: 'big' }, '🐼'), h('h2', { style: 'text-transform:none;font-size:20px;color:var(--ink)' }, `${S.general.name} ${STATE.version || ''}`),
       h('p', { html: 'Masaüstünde yaşayan, sohbet edebilen ve iş yapabilen sevimli panda.<br>Bambu sever, uyur, dolaşır; sallarsan başı döner. 🎋' }),
-      h('p', { html: '<b>Gizlilik:</b> Pofuduk kendiliğinden internete veri göndermez. Mesajların yalnızca seçtiğin model sağlayıcısına gider; yerel model kullanıyorsan bilgisayarından çıkmaz. Yeni sürüm denetimi açıksa GitHub’daki son sürümün bilgi dosyasını okur; bununla bir şey gönderilmez. API anahtarları sistem anahtarlığıyla şifrelenir.' }),
+      h('p', { html: '<b>Gizlilik:</b> Mesajların yalnızca seçtiğin model sağlayıcısına gider; yerel model kullanıyorsan bilgisayarından çıkmaz. Yeni sürüm denetimi açıksa GitHub’daki son sürümün bilgi dosyasını okur; bununla bir şey gönderilmez. İsimsiz kullanım sayımı açıksa günde bir kez rastgele bir kurulum numarası, sürüm, işletim sistemi ve işlemci türü gönderilir; aşağıdan kapatılabilir. Bunların dışında Pofuduk kendiliğinden internete veri göndermez. API anahtarları sistem anahtarlığıyla şifrelenir.' }),
       h('p', { html: 'Kısayollar: çift tıkla → sohbet · sağ tık → menü · sürükle → taşı · salla → başı döner · başını okşa → mutlu olur.' }),
-    ), updatesCard()];
+    ), updatesCard(), usageCard()];
   },
 };
 
@@ -439,6 +439,13 @@ function updatesCard() {
     row('Yeni sürümleri denetle', 'Açılıştan bir dakika sonra ve altı saatte bir GitHub’daki son sürümün bilgi dosyasını okur. Yeni sürüm varsa haber verir; sen istemeden indirmez.', toggle('updates.check')),
   );
 }
+// The anonymous usage count (src/main/usage.js); the Microsoft Store build sends nothing.
+function usageCard() {
+  if (STATE.update?.kind === 'store') return card('İsimsiz kullanım sayımı', null, row('Gönderilmez', 'Microsoft Store sürümü bu sayımı yapmaz; kurulumları Microsoft sayar.'));
+  return card('İsimsiz kullanım sayımı', null,
+    row('Kullanım sayımına katıl', 'Pofuduk’u kaç kişinin kullandığını görebilmemiz için günde bir kez pofuduk.kshup.com’a rastgele bir kurulum numarası, sürüm numarası, işletim sistemi ve işlemci türünü gönderir. Adın, ayarların ve mesajların gönderilmez; IP adresin kaydedilmez.', toggle('usage.count')));
+}
+
 api.on('update:state', (u) => { if (!STATE) return; STATE.update = u; if (tab === 'about' && !busyWithControl()) render(); });
 
 function timeInput(p) {

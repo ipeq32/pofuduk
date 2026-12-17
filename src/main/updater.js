@@ -3,8 +3,8 @@
 // Every release carries electron-builder's latest.yml (Windows), latest-mac.yml and
 // latest-linux.yml: the version and each file's size and sha512. The newest release's copy is
 // read from releases/latest/download a minute after start and every six hours, unless the user
-// turned checking off (Settings → Hakkında). That is the only request: no data about the user
-// or the computer goes with it. A newer version is only announced; it is downloaded, checked
+// turned checking off (Settings → Hakkında). No data about the user or the computer goes with
+// that request (the anonymous usage count is separate: src/main/usage.js). A newer version is only announced; it is downloaded, checked
 // against its sha512 and installed when the user says so, and Pofuduk starts again.
 //   Windows (NSIS installer), Linux AppImage and .deb (the admin password through polkit):
 //   electron-updater. macOS: the app is not signed by a developer, which the stock macOS updater
