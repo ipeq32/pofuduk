@@ -2,6 +2,16 @@
 
 Masaüstünde yaşayan, sohbet edebilen ve bilgisayarda iş yapabilen sevimli bir panda. Kısa adı **Pofi**.
 
+| Selam verirken | Bambu yerken | Sevinirken |
+|---|---|---|
+| ![Pofi konuşma balonuyla: Merhaba, ben Pofi!](docs/pofuduk-merhaba.png) | ![Pofi oturmuş bambu yiyor](docs/pofuduk-bambu.png) | ![Pofi konfetiler arasında Yaşasın! tabelası tutuyor](docs/pofuduk-yasasin.png) |
+
+| Sohbet | Ayarlar |
+|---|---|
+| <img src="docs/sohbet.png" alt="Sohbet penceresi: Pofi'nin karşılaması ve örnek görev önerileri" width="280"> | <img src="docs/ayarlar.png" alt="Ayarlar penceresi: Genel bölümü" width="520"> |
+
+*(Görüntüler 0.1.11'den, bir Linux bilgisayarında sanal ekranda, boş bir profille alındı. Panda saydam bir pencerede çizilir, masaüstünde arkasında ne varsa o görünür; burada düz bir arka planın üstüne kondu. Görev bitince aynı tabelada "Bitti!" yazar.)*
+
 ## Kurulum
 
 Pofuduk Linux, Windows ve macOS için paketlenir. Kurulum dosyalarını `.github/workflows/paketler.yml` iş akışı (GitHub Actions) her sistemin kendi makinesinde derler. Ardından her paketi bir kez `--smoke` ile açar ve şunları denetler: pandanın modeli yüklenip çiziliyor mu, ayarlar ve sohbet açılıyor mu, komut çalışıyor mu, sistem bilgisi okunuyor mu, eksik dosya var mı.
