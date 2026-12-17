@@ -77,11 +77,12 @@ const llm = require('./llm');
 const voice = require('./voice');
 const desktop = require('./desktop');
 const { Updater } = require('./updater');
+const { UsageCount } = require('./usage');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 const ICON_DIR = path.join(protocolMod.ROOT, 'assets', 'icons');
-let settings, win, agent, tray, awareness, updater;
+let settings, win, agent, tray, awareness, updater, usage;
 const timers = new Set();
 
 // ---- helpers -------------------------------------------------------------------------
@@ -529,12 +530,14 @@ app.whenReady().then(() => {
     settings, say: (text) => petSend({ type: 'say', text }),
     onChange: (state) => { win.broadcast('update:state', state); refreshTray(); },
   });
+  usage = new UsageCount({ settings });
   registerIpc();
   win.createPet();
   createTray();
   registerShortcut();
   if (!SMOKE) awareness.apply(settings.get());
   if (!SMOKE) updater.start();
+  if (!SMOKE) usage.start();
   if (!SMOKE) desktop.refreshEntries(settings.get().general.name, settings.dir);
 
   settings.on('change', (data, before) => {
@@ -545,6 +548,7 @@ app.whenReady().then(() => {
     if (data.general.shortcutChat !== before.general.shortcutChat) registerShortcut();
     if (JSON.stringify(data.awareness) !== JSON.stringify(before.awareness)) awareness.apply(data);
     if (!SMOKE && data.updates?.check !== before.updates?.check) updater.start();
+    if (!SMOKE && data.usage?.count !== before.usage?.count) usage.start();
   });
 });
 
