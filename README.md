@@ -2,6 +2,8 @@
 
 Masaüstünde yaşayan, sohbet edebilen ve bilgisayarda iş yapabilen sevimli bir panda. Kısa adı **Pofi**.
 
+<p align="center"><img src="docs/pofuduk.gif" alt="Pofi el sallayıp Merhaba! der, dans eder, sonra konfetiler arasında Bitti! tabelasını kaldırır" width="400"></p>
+
 | Selam verirken | Bambu yerken | Sevinirken |
 |---|---|---|
 | ![Pofi konuşma balonuyla: Merhaba, ben Pofi!](docs/pofuduk-merhaba.png) | ![Pofi oturmuş bambu yiyor](docs/pofuduk-bambu.png) | ![Pofi konfetiler arasında Yaşasın! tabelası tutuyor](docs/pofuduk-yasasin.png) |
@@ -10,7 +12,7 @@ Masaüstünde yaşayan, sohbet edebilen ve bilgisayarda iş yapabilen sevimli bi
 |---|---|
 | <img src="docs/sohbet.png" alt="Sohbet penceresi: Pofi'nin karşılaması ve örnek görev önerileri" width="280"> | <img src="docs/ayarlar.png" alt="Ayarlar penceresi: Genel bölümü" width="520"> |
 
-*(Görüntüler 0.1.11'den, bir Linux bilgisayarında sanal ekranda, boş bir profille alındı. Panda saydam bir pencerede çizilir, masaüstünde arkasında ne varsa o görünür; burada düz bir arka planın üstüne kondu. Görev bitince aynı tabelada "Bitti!" yazar.)*
+*(Görüntüler ve hareketli görüntü 0.1.11'den, bir Linux bilgisayarında sanal ekranda, boş bir profille alındı. Panda saydam bir pencerede çizilir, masaüstünde arkasında ne varsa o görünür; burada düz bir arka planın üstüne kondu. Hareketli görüntüdeki el sallama, dans ve "Bitti!" tabelası çekim için art arda tetiklendi; panda bunları kendiliğinden, sohbette istenince ya da bir görev bitince yapar.)*
 
 ## Kurulum
 
