@@ -105,6 +105,9 @@ export class Sounds {
       case 'dizzy': this.tone({ f: 980, to: 260, dur: 1.0, vol: 0.18, vibrato: 60, vibRate: 11, type: 'triangle' }); break;
       case 'land': this.tone({ f: 140, to: 55, dur: 0.14, vol: 0.35 }); break;
       case 'whoosh': this.noise({ dur: 0.35, vol: 0.12, from: 600, to: 3000, q: 0.8 }); break;
+      case 'blow': this.noise({ dur: 0.42, vol: 0.08, from: 1100, to: 450, q: 0.7, type: 'lowpass' }); break;
+      case 'sip': this.noise({ dur: 0.26, vol: 0.09, from: 650, to: 2600, q: 3 }); this.noise({ dur: 0.16, vol: 0.06, at: 0.3, from: 900, to: 2300, q: 3 }); break;
+      case 'sigh': this.tone({ f: 560, to: 350, dur: 0.7, vol: 0.13, type: 'triangle', vibrato: 8, vibRate: 5, attack: 0.08 }); break;
       case 'munch': [0, 0.16, 0.32].forEach(at => this.noise({ dur: 0.08, vol: 0.12, at, from: 1200, to: 2500, q: 2 })); break;
       case 'approval': this.tone({ f: 520, to: 560, dur: 0.12, vol: 0.2, type: 'triangle' }); this.tone({ f: 620, to: 820, dur: 0.18, vol: 0.2, at: 0.13, type: 'triangle' }); break;
       case 'error': this.tone({ f: 520, dur: 0.18, vol: 0.18, type: 'square', filter: 1200 }); this.tone({ f: 390, dur: 0.32, vol: 0.18, at: 0.2, type: 'square', filter: 1000 }); break;
